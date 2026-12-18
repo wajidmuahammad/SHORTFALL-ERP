@@ -362,14 +362,36 @@ const Utils = {
 // ---------- App data ----------
 const APP_DATA = { requests: [] };
 
+// ---------- Network helper: turns a raw fetch into JSON, with a clear error if the
+// backend ever answers with an HTML/error page instead of JSON (wrong deployment URL,
+// or Apps Script "Who has access" not set to Anyone) ----------
+async function postJSON(url, body){
+  if (!url || url.indexOf('PASTE_') === 0) {
+    throw new Error('CONFIG.SHEET_URL is not set — paste your Apps Script Web App /exec URL at the top of the script.');
+  }
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
+  } catch (netErr) {
+    throw new Error('Could not reach the server. Check your internet connection and that CONFIG.SHEET_URL is correct.');
+  }
+  const text = await res.text();
+  let out;
+  try {
+    out = JSON.parse(text);
+  } catch (parseErr) {
+    throw new Error('Backend sent back a page instead of data (not JSON). This almost always means: in Apps Script → Deploy → Manage deployments, "Who has access" is not set to "Anyone", or CONFIG.SHEET_URL is not the latest /exec URL. (Server said: ' + text.slice(0, 120).replace(/\s+/g,' ') + ')');
+  }
+  return out;
+}
+
 // ---------- Google Sheet sync ----------
 const SheetSync = {
   on: false, busy: false, queue: [],
   async call(action, data){
     if (!localStorage.getItem('sfKey')) localStorage.setItem('sfKey', prompt('Sheet password:') || '');
     const body = { key: localStorage.getItem('sfKey'), action, data, ...Auth.creds };
-    const res = await fetch(CONFIG.SHEET_URL, { method:'POST', body: JSON.stringify(body) });
-    const out = await res.json();
+    const out = await postJSON(CONFIG.SHEET_URL, body);
     if (!out.ok) {
       if (out.error === 'BAD_KEY') { localStorage.removeItem('sfKey'); throw new Error('Wrong sheet password. Click Login again'); }
       if (out.error === 'SESSION') { Auth.logout(); throw new Error('Session expired'); }
@@ -416,8 +438,7 @@ const Auth = {
       const user = document.getElementById('loginUser').value.trim().toLowerCase();
       const pass = document.getElementById('loginPassword').value;
       const hash = await Utils.sha256(pass);
-      const res = await fetch(CONFIG.SHEET_URL, { method:'POST', body: JSON.stringify({ key: localStorage.getItem('sfKey') || prompt('Sheet password:') || '', action:'login', user, hash }) });
-      const out = await res.json();
+      const out = await postJSON(CONFIG.SHEET_URL, { key: localStorage.getItem('sfKey') || prompt('Sheet password:') || '', action:'login', user, hash });
       if (!out.ok) {
         if (out.error === 'BAD_KEY') localStorage.removeItem('sfKey');
         throw new Error(out.error === 'LOGIN' ? 'Wrong username or password' : out.error === 'LOCKED' ? 'Too many attempts — try again later' : out.error || 'Login failed');
