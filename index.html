@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shortfall ERP</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232D6B58'/%3E%3Cstop offset='1' stop-color='%2308201A'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23F3DD8A'/%3E%3Cstop offset='1' stop-color='%23C9A227'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='12' fill='url(%23a)'/%3E%3Cpath d='M24 10v16m0 0l-7-7m7 7l7-7M14 34h20' fill='none' stroke='url(%23b)' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#0F2E24">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+  --primary:#1B4D3E; --primary-light:#2D6B58; --primary-dark:#0F2E24;
+  --primary-50:#E8F4F0; --primary-100:#D1E8E0; --primary-200:#A3D1C1;
+  --white:#FFFFFF; --grey-50:#F8FAF9; --grey-100:#F1F4F3; --grey-200:#E2E8E6; --grey-300:#C4D0CC;
+  --grey-400:#96A8A0; --grey-500:#6E867D; --grey-600:#526B60; --grey-700:#3D4F47; --grey-800:#2C3A34; --grey-900:#1A2521;
+  --success:#1E7D32; --success-light:#E8F5E9; --warning:#F57F17; --warning-light:#FFF8E1;
+  --danger:#C62828; --danger-light:#FDEDEC; --info:#0277BD; --info-light:#E1F5FE;
+  --sidebar-width:260px; --topnav-height:64px; --radius:8px; --radius-lg:12px;
+  --shadow:0 2px 8px rgba(0,0,0,.06); --shadow-md:0 4px 16px rgba(0,0,0,.08); --shadow-lg:0 8px 32px rgba(0,0,0,.1);
+  --font-sans:'Inter',-apple-system,BlinkMacSystemFont,sans-serif; --font-mono:'JetBrains Mono',monospace;
+}
+*{box-sizing:border-box}
+body{font-family:var(--font-sans);background:var(--grey-50);color:var(--grey-900);font-size:.9375rem}
+::-webkit-scrollbar{width:8px;height:8px} ::-webkit-scrollbar-thumb{background:var(--grey-300);border-radius:4px}
+
+/* ---------- Login ---------- */
+.login-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,var(--primary-dark),var(--primary) 60%,var(--primary-light));z-index:2000}
+.login-card{background:var(--white);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);width:100%;max-width:380px;padding:2.25rem 2rem}
+.login-logo{width:56px;height:56px;border-radius:14px;margin:0 auto 1rem;display:block}
+.login-card h1{font-size:1.25rem;font-weight:700;text-align:center;color:var(--primary-dark);margin-bottom:.25rem}
+.login-card p.sub{text-align:center;color:var(--grey-500);font-size:.8125rem;margin-bottom:1.5rem}
+.password-field{position:relative}
+.password-toggle{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--grey-500);cursor:pointer;padding:4px}
+.login-error{display:none;background:var(--danger-light);color:var(--danger);border-radius:var(--radius);padding:.5rem .75rem;font-size:.8125rem;margin-bottom:1rem}
+
+/* ---------- Shell ---------- */
+.app-shell{display:none}
+.app-shell.active{display:block}
+.sidebar{position:fixed;top:0;left:0;bottom:0;width:var(--sidebar-width);background:var(--primary-dark);color:var(--grey-100);
+  display:flex;flex-direction:column;z-index:100;transition:width .2s}
+.sidebar-brand{display:flex;align-items:center;gap:.6rem;padding:1.1rem 1.1rem;border-bottom:1px solid rgba(255,255,255,.08)}
+.sidebar-brand img{width:34px;height:34px;border-radius:9px}
+.sidebar-brand .t1{font-weight:700;font-size:.95rem;color:#fff;line-height:1.1}
+.sidebar-brand .t2{font-size:.7rem;color:var(--grey-400)}
+.sidebar-nav{flex:1;overflow-y:auto;padding:.75rem .6rem}
+.nav-item{display:flex;align-items:center;gap:.65rem;padding:.6rem .8rem;border-radius:var(--radius);color:var(--grey-300);
+  cursor:pointer;font-size:.85rem;font-weight:500;margin-bottom:2px;transition:background .15s}
+.nav-item i{font-size:1rem;width:18px;text-align:center}
+.nav-item:hover{background:rgba(255,255,255,.06);color:#fff}
+.nav-item.active{background:var(--primary-light);color:#fff}
+.nav-section{font-size:.65rem;letter-spacing:.06em;text-transform:uppercase;color:var(--grey-500);padding:.9rem .8rem .3rem}
+.sidebar-foot{padding:.9rem 1rem;border-top:1px solid rgba(255,255,255,.08);font-size:.75rem;color:var(--grey-400)}
+.main{margin-left:var(--sidebar-width);min-height:100vh}
+.topbar{height:var(--topnav-height);background:#fff;border-bottom:1px solid var(--grey-200);display:flex;align-items:center;
+  justify-content:space-between;padding:0 1.25rem;position:sticky;top:0;z-index:50}
+.topbar .page-title{font-weight:700;font-size:1.05rem;color:var(--primary-dark)}
+.sync-pill{border:1px solid var(--grey-200);background:var(--grey-50);border-radius:20px;padding:.3rem .75rem;font-size:.75rem;
+  font-weight:600;color:var(--grey-600);cursor:pointer}
+.sync-pill[data-state="ok"]{color:var(--success)} .sync-pill[data-state="busy"]{color:var(--warning)} .sync-pill[data-state="error"]{color:var(--danger)}
+.content{padding:1.25rem}
+.page{display:none} .page.active{display:block}
+
+/* ---------- Cards / stats ---------- */
+.stat-card{background:#fff;border-radius:var(--radius-lg);box-shadow:var(--shadow);padding:1.1rem 1.25rem;height:100%}
+.stat-card .label{font-size:.75rem;color:var(--grey-500);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.stat-card .value{font-size:1.65rem;font-weight:700;color:var(--primary-dark);margin-top:.25rem}
+.stat-card .icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+.card{background:#fff;border-radius:var(--radius-lg);box-shadow:var(--shadow);padding:1.1rem 1.25rem}
+
+/* ---------- Table ---------- */
+.table-wrapper{overflow:auto;max-height:65vh;border-radius:var(--radius)}
+table.data-table{width:100%;border-collapse:separate;border-spacing:0;font-size:.8125rem;white-space:nowrap}
+table.data-table thead th{position:sticky;top:0;background:var(--primary);color:#fff;padding:.55rem .7rem;font-weight:600;z-index:2}
+table.data-table tbody td{padding:.5rem .7rem;border-bottom:1px solid var(--grey-100)}
+table.data-table tbody tr:hover{background:var(--primary-50)}
+.badge-status{padding:.25rem .6rem;border-radius:20px;font-size:.7rem;font-weight:700;letter-spacing:.02em}
+.badge-pending{background:var(--warning-light);color:var(--warning)}
+.badge-approved,.badge-issued{background:var(--success-light);color:var(--success)}
+.badge-rejected{background:var(--danger-light);color:var(--danger)}
+.btn-ghost{background:none;border:1px solid var(--grey-200);color:var(--grey-600)}
+.btn-ghost:hover{background:var(--grey-100)}
+.btn-primary-dark{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn-primary-dark:hover{background:var(--primary-light);border-color:var(--primary-light);color:#fff}
+
+.toast-wrap{position:fixed;top:1rem;right:1rem;z-index:3000;display:flex;flex-direction:column;gap:.5rem}
+.toast-msg{background:var(--grey-900);color:#fff;padding:.65rem 1rem;border-radius:var(--radius);box-shadow:var(--shadow-md);font-size:.85rem}
+.toast-msg.err{background:var(--danger)} .toast-msg.ok{background:var(--success)}
+
+@media (max-width:900px){
+  .sidebar{transform:translateX(-100%)} .sidebar.open{transform:translateX(0)}
+  .main{margin-left:0}
+}
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div class="login-screen" id="loginScreen">
+  <div class="login-card">
+    <img class="login-logo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232D6B58'/%3E%3Cstop offset='1' stop-color='%2308201A'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23F3DD8A'/%3E%3Cstop offset='1' stop-color='%23C9A227'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='12' fill='url(%23a)'/%3E%3Cpath d='M24 10v16m0 0l-7-7m7 7l7-7M14 34h20' fill='none' stroke='url(%23b)' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <h1>Shortfall ERP</h1>
+    <p class="sub">Sign in to continue</p>
+    <div class="login-error" id="loginError"></div>
+    <form id="loginForm" onsubmit="return Auth.login(event)">
+      <div class="mb-3">
+        <label class="form-label">Username</label>
+        <input class="form-control" id="loginUser" autocomplete="username" required>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Password</label>
+        <div class="password-field">
+          <input class="form-control" id="loginPassword" type="password" autocomplete="current-password" required>
+          <button type="button" class="password-toggle" tabindex="-1" onclick="Utils.togglePassword('loginPassword',this)"><i class="bi bi-eye"></i></button>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary-dark w-100" id="loginBtn">Sign In</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============ APP SHELL ============ -->
+<div class="app-shell" id="appShell">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232D6B58'/%3E%3Cstop offset='1' stop-color='%2308201A'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23F3DD8A'/%3E%3Cstop offset='1' stop-color='%23C9A227'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='12' fill='url(%23a)'/%3E%3Cpath d='M24 10v16m0 0l-7-7m7 7l7-7M14 34h20' fill='none' stroke='url(%23b)' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+      <div><div class="t1">Shortfall ERP</div><div class="t2">Material shortfall tracking</div></div>
+    </div>
+    <nav class="sidebar-nav" id="sidebarNav">
+      <div class="nav-item active" data-page="dashboard" onclick="Nav.go('dashboard')"><i class="bi bi-speedometer2"></i>Dashboard</div>
+      <div class="nav-item" data-page="requests" onclick="Nav.go('requests')"><i class="bi bi-exclamation-triangle"></i>Shortfall Requests</div>
+      <div class="nav-section admin-only">Admin</div>
+      <div class="nav-item admin-only" data-page="users" onclick="Nav.go('users')"><i class="bi bi-people"></i>User Management</div>
+      <div class="nav-item admin-only" data-page="activitylog" onclick="Nav.go('activitylog')"><i class="bi bi-journal-text"></i>Activity Log</div>
+    </nav>
+    <div class="sidebar-foot">
+      <div id="sidebarUserName" style="color:#fff;font-weight:600"></div>
+      <div id="sidebarUserRole"></div>
+      <button class="btn btn-sm btn-outline-light w-100 mt-2" onclick="Auth.logout()"><i class="bi bi-box-arrow-right"></i> Logout</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:.75rem">
+        <button class="btn btn-sm btn-ghost d-md-none" onclick="document.getElementById('sidebar').classList.toggle('open')"><i class="bi bi-list"></i></button>
+        <span class="page-title" id="pageTitle">Dashboard</span>
+      </div>
+      <button type="button" class="sync-pill" id="syncStatus" data-state="ok" onclick="SheetSync.retry()">Connecting…</button>
+    </div>
+
+    <div class="content">
+
+      <!-- ===== DASHBOARD ===== -->
+      <div class="page active" id="page-dashboard">
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Total Requests</div><div class="value" id="stTotal">0</div></div>
+            <div class="icon" style="background:var(--primary-50);color:var(--primary)"><i class="bi bi-list-check"></i></div></div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Pending</div><div class="value" id="stPending">0</div></div>
+            <div class="icon" style="background:var(--warning-light);color:var(--warning)"><i class="bi bi-hourglass-split"></i></div></div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Approved / Issued</div><div class="value" id="stApproved">0</div></div>
+            <div class="icon" style="background:var(--success-light);color:var(--success)"><i class="bi bi-check-circle"></i></div></div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Rejected</div><div class="value" id="stRejected">0</div></div>
+            <div class="icon" style="background:var(--danger-light);color:var(--danger)"><i class="bi bi-x-circle"></i></div></div></div></div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-7"><div class="card"><h6 class="mb-3">Shortfall weight requested, by department (kg)</h6><canvas id="chartDept" height="110"></canvas></div></div>
+          <div class="col-md-5"><div class="card"><h6 class="mb-3">Requests by status</h6><canvas id="chartStatus" height="110"></canvas></div></div>
+        </div>
+      </div>
+
+      <!-- ===== REQUESTS ===== -->
+      <div class="page" id="page-requests">
+        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+          <div class="d-flex flex-wrap gap-2">
+            <input class="form-control form-control-sm" style="width:220px" id="reqSearch" placeholder="Search token, customer, fabric…" oninput="Requests.render()">
+            <select class="form-select form-select-sm" style="width:150px" id="reqStatusFilter" onchange="Requests.render()">
+              <option value="">All statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Approved">Approved</option>
+              <option value="Issued">Issued</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-ghost" onclick="document.getElementById('importFile').click()"><i class="bi bi-upload"></i> Import Excel</button>
+            <input type="file" id="importFile" accept=".xlsx,.xls" style="display:none" onchange="ExcelIO.import_(this.files[0])">
+            <button class="btn btn-sm btn-ghost" onclick="ExcelIO.export_()"><i class="bi bi-download"></i> Export Excel</button>
+            <button class="btn btn-sm btn-primary-dark" onclick="Requests.openModal()"><i class="bi bi-plus-lg"></i> New Request</button>
+          </div>
+        </div>
+        <div class="card p-0">
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead><tr>
+                <th>Token#</th><th>Posted Date</th><th>Order Type</th><th>Customer</th><th>Web Order #</th><th>Fabric</th>
+                <th>Color</th><th>Gsm</th><th>Weight S-F</th><th>PC S-F</th><th>SF Type</th><th>Dept S-F</th>
+                <th>Requested Person</th><th>Status</th><th>Actions</th>
+              </tr></thead>
+              <tbody id="reqTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== USERS (admin) ===== -->
+      <div class="page" id="page-users">
+        <div class="d-flex justify-content-between mb-3"><h6 class="m-0">User Management</h6>
+          <button class="btn btn-sm btn-primary-dark" onclick="Users.openModal()"><i class="bi bi-plus-lg"></i> New User</button></div>
+        <div class="card p-0"><div class="table-wrapper"><table class="data-table">
+          <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Actions</th></tr></thead>
+          <tbody id="usersTableBody"></tbody>
+        </table></div></div>
+      </div>
+
+      <!-- ===== ACTIVITY LOG (admin) ===== -->
+      <div class="page" id="page-activitylog">
+        <div class="d-flex flex-wrap gap-2 mb-3 align-items-end">
+          <div><label class="form-label small mb-1">From</label><input type="date" class="form-control form-control-sm" id="logFrom"></div>
+          <div><label class="form-label small mb-1">To</label><input type="date" class="form-control form-control-sm" id="logTo"></div>
+          <button class="btn btn-sm btn-primary-dark" onclick="ActivityLog.load()"><i class="bi bi-search"></i> Load</button>
+        </div>
+        <div class="card p-0"><div class="table-wrapper"><table class="data-table">
+          <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Token#</th><th>Details</th></tr></thead>
+          <tbody id="logTableBody"></tbody>
+        </table></div></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ============ REQUEST MODAL ============ -->
+<div class="modal fade" id="requestModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="requestModalTitle">New Shortfall Request</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <input type="hidden" id="rfToken">
+        <div class="row g-3">
+          <div class="col-md-4"><label class="form-label">Posted Date</label><input type="date" class="form-control" id="rfPostedDate"></div>
+          <div class="col-md-4"><label class="form-label">Order Type</label>
+            <input class="form-control" id="rfOrderType" list="dlOrderType" placeholder="Sublimation">
+            <datalist id="dlOrderType"><option value="Sublimation"><option value="Knitted"><option value="Woven"></datalist></div>
+          <div class="col-md-4"><label class="form-label">Order Status</label>
+            <select class="form-select" id="rfOrderStatus"><option>Pending</option><option>In Process</option><option>Completed</option><option>Cancelled</option></select></div>
+
+          <div class="col-md-4"><label class="form-label">Customer</label><input class="form-control" id="rfCustomer"></div>
+          <div class="col-md-4"><label class="form-label">Web Order #</label><input class="form-control" id="rfWebOrder"></div>
+          <div class="col-md-4"><label class="form-label">PO</label><input class="form-control" id="rfPO"></div>
+
+          <div class="col-md-4"><label class="form-label">Fabric</label><input class="form-control" id="rfFabric" list="dlFabric"><datalist id="dlFabric"></datalist></div>
+          <div class="col-md-4"><label class="form-label">Color</label><input class="form-control" id="rfColor"></div>
+          <div class="col-md-4"><label class="form-label">Gsm</label><input type="number" class="form-control" id="rfGsm"></div>
+
+          <div class="col-md-3"><label class="form-label">Uom</label>
+            <select class="form-select" id="rfUom"><option>KG</option><option>MT</option><option>PCS</option></select></div>
+          <div class="col-md-3"><label class="form-label">MRP Plan Weight</label><input type="number" step="0.001" class="form-control" id="rfMrpWeight"></div>
+          <div class="col-md-3"><label class="form-label">Order Qty</label><input type="number" class="form-control" id="rfOrderQty"></div>
+          <div class="col-md-3"><label class="form-label">Issue Date</label><input type="date" class="form-control" id="rfIssueDate"></div>
+
+          <div class="col-md-6"><label class="form-label">Issue To Transfer (kg)</label><input type="number" step="0.001" class="form-control" id="rfIssueTransfer"></div>
+          <div class="col-md-6"><label class="form-label">Weight S-F (shortfall requested, kg)</label><input type="number" step="0.001" class="form-control" id="rfWeightSF"></div>
+
+          <div class="col-md-3"><label class="form-label">Date S-F</label><input type="date" class="form-control" id="rfDateSF"></div>
+          <div class="col-md-3"><label class="form-label">Size S-F</label><input class="form-control" id="rfSizeSF"></div>
+          <div class="col-md-3"><label class="form-label">PC S-F</label><input type="number" class="form-control" id="rfPcSF"></div>
+          <div class="col-md-3"><label class="form-label">SF Type</label>
+            <input class="form-control" id="rfSFType" list="dlSFType"><datalist id="dlSFType">
+              <option value="Shortage"><option value="Damage"><option value="Quality Reject"><option value="Extra Requirement"></datalist></div>
+
+          <div class="col-md-4"><label class="form-label">Requested Person</label><input class="form-control" id="rfReqPerson" list="dlPerson"><datalist id="dlPerson"></datalist></div>
+          <div class="col-md-4"><label class="form-label">Department S-F</label>
+            <input class="form-control" id="rfDeptSF" list="dlDept"><datalist id="dlDept">
+              <option value="Cutting"><option value="Printing"><option value="Transfer"><option value="Stitching"><option value="Finishing"><option value="Warehouse"></datalist></div>
+          <div class="col-md-4"><label class="form-label">SF Status</label>
+            <select class="form-select" id="rfSFStatus"><option>Pending</option><option>Approved</option><option>Issued</option><option>Rejected</option></select></div>
+
+          <div class="col-md-6"><label class="form-label">Rejection Reason</label><input class="form-control" id="rfRejReason"></div>
+          <div class="col-md-6"><label class="form-label">Remarks</label><input class="form-control" id="rfRemarks"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary-dark" onclick="Requests.save()">Save Request</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ USER MODAL ============ -->
+<div class="modal fade" id="userModal" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="userModalTitle">New User</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <input type="hidden" id="usOrigUsername">
+      <div class="mb-3"><label class="form-label">Username</label><input class="form-control" id="usUsername"></div>
+      <div class="mb-3"><label class="form-label">Full Name</label><input class="form-control" id="usName"></div>
+      <div class="mb-3"><label class="form-label">Role</label><select class="form-select" id="usRole"><option value="user">User</option><option value="admin">Admin</option></select></div>
+      <div class="mb-3"><label class="form-label">Password <span class="text-muted small">(leave blank to keep current)</span></label>
+        <div class="password-field"><input class="form-control" id="usPassword" type="password">
+        <button type="button" class="password-toggle" tabindex="-1" onclick="Utils.togglePassword('usPassword',this)"><i class="bi bi-eye"></i></button></div></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary-dark" onclick="Users.save()">Save</button></div>
+  </div></div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ======================================================================
+// CONFIG — set this to your deployed Apps Script Web App URL
+// ======================================================================
+const CONFIG = {
+  SHEET_URL: 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE'
+};
+
+// ---------- small helpers ----------
+const Utils = {
+  togglePassword(id, btn){
+    const el = document.getElementById(id);
+    const show = el.type === 'password';
+    el.type = show ? 'text' : 'password';
+    btn.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+  },
+  escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); },
+  toast(msg, kind){
+    const d = document.createElement('div');
+    d.className = 'toast-msg' + (kind ? ' ' + kind : '');
+    d.textContent = msg;
+    document.getElementById('toastWrap').appendChild(d);
+    setTimeout(() => d.remove(), 3500);
+  },
+  async sha256(text){
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+  },
+  todayISO(){ return new Date().toISOString().slice(0,10); },
+  num(v){ const n = Number(String(v ?? '').replace(/,/g,'')); return isNaN(n) ? 0 : n; },
+  rememberList(key, value){
+    if (!value) return;
+    let list = JSON.parse(localStorage.getItem(key) || '[]');
+    if (!list.includes(value)) { list.unshift(value); list = list.slice(0, 50); localStorage.setItem(key, JSON.stringify(list)); }
+  },
+  fillDatalist(id, key){
+    const dl = document.getElementById(id);
+    const list = JSON.parse(localStorage.getItem(key) || '[]');
+    dl.innerHTML = list.map(v => `<option value="${Utils.escapeHtml(v)}">`).join('');
+  }
+};
+
+// ---------- App data ----------
+const APP_DATA = { requests: [] };
+
+// ---------- Google Sheet sync ----------
+const SheetSync = {
+  on: false, busy: false, queue: [],
+  async call(action, data){
+    if (!localStorage.getItem('sfKey')) localStorage.setItem('sfKey', prompt('Sheet password:') || '');
+    const body = { key: localStorage.getItem('sfKey'), action, data, ...Auth.creds };
+    const res = await fetch(CONFIG.SHEET_URL, { method:'POST', body: JSON.stringify(body) });
+    const out = await res.json();
+    if (!out.ok) {
+      if (out.error === 'BAD_KEY') { localStorage.removeItem('sfKey'); throw new Error('Wrong sheet password. Click Login again'); }
+      if (out.error === 'SESSION') { Auth.logout(); throw new Error('Session expired'); }
+      throw new Error(out.error || 'Request failed');
+    }
+    return out;
+  },
+  status(state, label){
+    const pill = document.getElementById('syncStatus');
+    pill.dataset.state = state;
+    pill.textContent = label || (state === 'ok' ? '● Synced' : state === 'busy' ? '● Syncing…' : '● Sync error');
+  },
+  async load(){
+    if (!CONFIG.SHEET_URL || CONFIG.SHEET_URL.indexOf('PASTE_') === 0) { this.status('error','⚠ Not configured'); return; }
+    this.status('busy');
+    try {
+      const r = await this.call('load');
+      APP_DATA.requests = r.requests || [];
+      this.on = true; this.status('ok');
+    } catch (err) { this.status('error', '⚠ ' + err.message); }
+  },
+  async save(action, data){
+    this.status('busy');
+    try {
+      const r = await this.call(action, data);
+      this.status('ok');
+      return r;
+    } catch (err) { this.status('error', '⚠ ' + err.message); Utils.toast(err.message, 'err'); throw err; }
+  },
+  retry(){ this.load().then(() => { Requests.render(); Dashboard.render(); }); }
+};
+
+// ---------- Auth ----------
+const Auth = {
+  creds: { token: '' },
+  me: null,
+  async login(ev){
+    ev.preventDefault();
+    const btn = document.getElementById('loginBtn');
+    const errBox = document.getElementById('loginError');
+    errBox.style.display = 'none';
+    btn.disabled = true; btn.textContent = 'Signing in…';
+    try {
+      const user = document.getElementById('loginUser').value.trim().toLowerCase();
+      const pass = document.getElementById('loginPassword').value;
+      const hash = await Utils.sha256(pass);
+      const res = await fetch(CONFIG.SHEET_URL, { method:'POST', body: JSON.stringify({ key: localStorage.getItem('sfKey') || prompt('Sheet password:') || '', action:'login', user, hash }) });
+      const out = await res.json();
+      if (!out.ok) {
+        if (out.error === 'BAD_KEY') localStorage.removeItem('sfKey');
+        throw new Error(out.error === 'LOGIN' ? 'Wrong username or password' : out.error === 'LOCKED' ? 'Too many attempts — try again later' : out.error || 'Login failed');
+      }
+      this.creds.token = out.token;
+      this.enter(out.me);
+    } catch (err) {
+      errBox.textContent = err.message; errBox.style.display = 'block';
+    } finally { btn.disabled = false; btn.textContent = 'Sign In'; }
+  },
+  enter(me){
+    this.me = me;
+    sessionStorage.setItem('sfToken', this.creds.token);
+    sessionStorage.setItem('sfMe', JSON.stringify(me));
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('appShell').classList.add('active');
+    document.getElementById('sidebarUserName').textContent = me.name;
+    document.getElementById('sidebarUserRole').textContent = me.role === 'admin' ? 'Administrator' : 'User';
+    document.querySelectorAll('.admin-only').forEach(el => el.style.display = me.role === 'admin' ? '' : 'none');
+    SheetSync.load().then(() => { Requests.render(); Dashboard.render(); });
+  },
+  logout(){
+    sessionStorage.removeItem('sfToken'); sessionStorage.removeItem('sfMe');
+    location.reload();
+  },
+  async restore(){
+    const token = sessionStorage.getItem('sfToken');
+    const me = JSON.parse(sessionStorage.getItem('sfMe') || 'null');
+    if (!token || !me) return;
+    this.creds.token = token;
+    this.enter(me);
+  }
+};
+
+// ---------- Navigation ----------
+const Nav = {
+  go(page){
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('page-' + page).classList.add('active');
+    document.querySelector(`.nav-item[data-page="${page}"]`).classList.add('active');
+    document.getElementById('pageTitle').textContent = document.querySelector(`.nav-item[data-page="${page}"]`).textContent.trim();
+    if (page === 'dashboard') Dashboard.render();
+    if (page === 'requests') Requests.render();
+    if (page === 'users') Users.render();
+    document.getElementById('sidebar').classList.remove('open');
+  }
+};
+
+// ---------- Dashboard ----------
+let chartDept, chartStatus;
+const Dashboard = {
+  render(){
+    const rows = APP_DATA.requests;
+    document.getElementById('stTotal').textContent = rows.length;
+    document.getElementById('stPending').textContent = rows.filter(r => (r['SF Status']||'Pending') === 'Pending').length;
+    document.getElementById('stApproved').textContent = rows.filter(r => ['Approved','Issued'].includes(r['SF Status'])).length;
+    document.getElementById('stRejected').textContent = rows.filter(r => r['SF Status'] === 'Rejected').length;
+
+    const byDept = {};
+    rows.forEach(r => { const d = r['Department S-F'] || 'Unassigned'; byDept[d] = (byDept[d]||0) + Utils.num(r['Weight S-F']); });
+    const deptLabels = Object.keys(byDept), deptVals = deptLabels.map(l => +byDept[l].toFixed(2));
+    if (chartDept) chartDept.destroy();
+    chartDept = new Chart(document.getElementById('chartDept'), { type:'bar',
+      data:{ labels: deptLabels, datasets:[{ label:'kg', data: deptVals, backgroundColor:'#1B4D3E' }] },
+      options:{ plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} } });
+
+    const statusCounts = { Pending:0, Approved:0, Issued:0, Rejected:0 };
+    rows.forEach(r => { const s = r['SF Status'] || 'Pending'; statusCounts[s] = (statusCounts[s]||0) + 1; });
+    if (chartStatus) chartStatus.destroy();
+    chartStatus = new Chart(document.getElementById('chartStatus'), { type:'doughnut',
+      data:{ labels:Object.keys(statusCounts), datasets:[{ data:Object.values(statusCounts), backgroundColor:['#F57F17','#1E7D32','#0277BD','#C62828'] }] } });
+  }
+};
+
+// ---------- Requests module ----------
+const Requests = {
+  openModal(token){
+    const r = token ? APP_DATA.requests.find(x => x['Token#'] === token) : null;
+    document.getElementById('requestModalTitle').textContent = r ? 'Edit Shortfall Request — ' + token : 'New Shortfall Request';
+    document.getElementById('rfToken').value = r ? r['Token#'] : '';
+    const set = (id, key, def) => document.getElementById(id).value = r ? (r[key] ?? '') : (def ?? '');
+    set('rfPostedDate','Posted Date', Utils.todayISO());
+    set('rfOrderType','Order Type'); set('rfOrderStatus','Order Status','Pending');
+    set('rfCustomer','Customer'); set('rfWebOrder','Web Order #'); set('rfPO','PO');
+    set('rfFabric','Fabric'); set('rfColor','Color'); set('rfGsm','Gsm');
+    set('rfUom','Uom','KG'); set('rfMrpWeight','Mrp Planweight'); set('rfOrderQty','Order Qty'); set('rfIssueDate','Issue Date');
+    set('rfIssueTransfer','Issue To Transfer Kg'); set('rfWeightSF','Weight S-F');
+    set('rfDateSF','Date S-F', Utils.todayISO()); set('rfSizeSF','Size S-F'); set('rfPcSF','PC S-F');
+    set('rfSFType','SF Type'); set('rfReqPerson','Requested Person'); set('rfDeptSF','Department S-F');
+    set('rfSFStatus','SF Status','Pending'); set('rfRejReason','Rejection Reason'); set('rfRemarks','Remarks');
+    Utils.fillDatalist('dlFabric','fabricNames'); Utils.fillDatalist('dlPerson','reqPersons');
+    new bootstrap.Modal(document.getElementById('requestModal')).show();
+  },
+  async save(){
+    const g = id => document.getElementById(id).value.trim();
+    const data = {
+      'Token#': g('rfToken'), 'Posted Date': g('rfPostedDate'), 'Order Type': g('rfOrderType'), 'Customer': g('rfCustomer'),
+      'Web Order #': g('rfWebOrder'), 'PO': g('rfPO'), 'Fabric': g('rfFabric'), 'Color': g('rfColor'), 'Gsm': g('rfGsm'),
+      'Uom': g('rfUom'), 'Mrp Planweight': g('rfMrpWeight'), 'Order Qty': g('rfOrderQty'), 'Order Status': g('rfOrderStatus'),
+      'Issue Date': g('rfIssueDate'), 'Issue To Transfer Kg': g('rfIssueTransfer'), 'Weight S-F': g('rfWeightSF'),
+      'Date S-F': g('rfDateSF'), 'Size S-F': g('rfSizeSF'), 'PC S-F': g('rfPcSF'), 'SF Type': g('rfSFType'),
+      'Requested Person': g('rfReqPerson'), 'Department S-F': g('rfDeptSF'), 'SF Status': g('rfSFStatus'),
+      'Rejection Reason': g('rfRejReason'), 'Remarks': g('rfRemarks')
+    };
+    if (!data['Customer'] || !data['Fabric']) { Utils.toast('Customer and Fabric are required', 'err'); return; }
+    try {
+      const r = await SheetSync.save('saveRequests', [data]);
+      const saved = (r.requests && r.requests[0]) || data;
+      const i = APP_DATA.requests.findIndex(x => x['Token#'] === saved['Token#']);
+      if (i > -1) APP_DATA.requests[i] = saved; else APP_DATA.requests.push(saved);
+      Utils.rememberList('fabricNames', data['Fabric']);
+      Utils.rememberList('reqPersons', data['Requested Person']);
+      bootstrap.Modal.getInstance(document.getElementById('requestModal')).hide();
+      Requests.render(); Dashboard.render();
+      Utils.toast('Request saved', 'ok');
+    } catch (e) {}
+  },
+  async setStatus(token, status, reason){
+    const r = APP_DATA.requests.find(x => x['Token#'] === token);
+    if (!r) return;
+    const patch = Object.assign({}, r, { 'SF Status': status });
+    if (status === 'Rejected') patch['Rejection Reason'] = reason || r['Rejection Reason'] || '';
+    try {
+      const res = await SheetSync.save('saveRequests', [patch]);
+      const saved = (res.requests && res.requests[0]) || patch;
+      Object.assign(r, saved);
+      Requests.render(); Dashboard.render();
+      Utils.toast('Status updated', 'ok');
+    } catch (e) {}
+  },
+  reject(token){
+    const reason = prompt('Rejection reason:');
+    if (reason === null) return;
+    this.setStatus(token, 'Rejected', reason);
+  },
+  async delete_(token){
+    if (!confirm('Delete request ' + token + '? This cannot be undone.')) return;
+    try {
+      await SheetSync.save('deleteRequests', [token]);
+      APP_DATA.requests = APP_DATA.requests.filter(r => r['Token#'] !== token);
+      Requests.render(); Dashboard.render();
+      Utils.toast('Request deleted', 'ok');
+    } catch (e) {}
+  },
+  render(){
+    const q = (document.getElementById('reqSearch').value || '').toLowerCase();
+    const statusF = document.getElementById('reqStatusFilter').value;
+    const isAdmin = Auth.me && Auth.me.role === 'admin';
+    let rows = APP_DATA.requests.filter(r => {
+      if (statusF && (r['SF Status'] || 'Pending') !== statusF) return false;
+      if (!q) return true;
+      return ['Token#','Customer','Fabric','Web Order #','Requested Person'].some(k => String(r[k]||'').toLowerCase().includes(q));
+    }).sort((a,b) => String(b['Timestamp']||'').localeCompare(String(a['Timestamp']||'')));
+
+    document.getElementById('reqTableBody').innerHTML = rows.map(r => {
+      const status = r['SF Status'] || 'Pending';
+      const badgeClass = { Pending:'badge-pending', Approved:'badge-approved', Issued:'badge-issued', Rejected:'badge-rejected' }[status] || 'badge-pending';
+      const actions = `
+        <button class="btn btn-sm btn-ghost" onclick="Requests.openModal('${r['Token#']}')" title="Edit"><i class="bi bi-pencil"></i></button>
+        ${isAdmin && status === 'Pending' ? `<button class="btn btn-sm btn-ghost" style="color:var(--success)" onclick="Requests.setStatus('${r['Token#']}','Approved')" title="Approve"><i class="bi bi-check-lg"></i></button>` : ''}
+        ${isAdmin && status !== 'Rejected' ? `<button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="Requests.reject('${r['Token#']}')" title="Reject"><i class="bi bi-x-lg"></i></button>` : ''}
+        ${isAdmin && status === 'Approved' ? `<button class="btn btn-sm btn-ghost" style="color:var(--info)" onclick="Requests.setStatus('${r['Token#']}','Issued')" title="Mark Issued"><i class="bi bi-box-seam"></i></button>` : ''}
+        ${isAdmin ? `<button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="Requests.delete_('${r['Token#']}')" title="Delete"><i class="bi bi-trash"></i></button>` : ''}
+      `;
+      return `<tr>
+        <td class="fw-semibold">${Utils.escapeHtml(r['Token#'])}</td>
+        <td>${Utils.escapeHtml(r['Posted Date'])}</td>
+        <td>${Utils.escapeHtml(r['Order Type'])}</td>
+        <td>${Utils.escapeHtml(r['Customer'])}</td>
+        <td>${Utils.escapeHtml(r['Web Order #'])}</td>
+        <td>${Utils.escapeHtml(r['Fabric'])}</td>
+        <td>${Utils.escapeHtml(r['Color'])}</td>
+        <td>${Utils.escapeHtml(r['Gsm'])}</td>
+        <td>${Utils.escapeHtml(r['Weight S-F'])}</td>
+        <td>${Utils.escapeHtml(r['PC S-F'])}</td>
+        <td>${Utils.escapeHtml(r['SF Type'])}</td>
+        <td>${Utils.escapeHtml(r['Department S-F'])}</td>
+        <td>${Utils.escapeHtml(r['Requested Person'])}</td>
+        <td><span class="badge-status ${badgeClass}">${status}</span></td>
+        <td>${actions}</td>
+      </tr>`;
+    }).join('') || `<tr><td colspan="15" class="text-center text-muted py-4">No shortfall requests yet</td></tr>`;
+  }
+};
+
+// ---------- Excel import / export ----------
+const ExcelIO = {
+  // Maps the Fabrics.xlsx column headers to this app's field names
+  COLMAP: {
+    'Posted Date':'Posted Date','Order Type':'Order Type','Customer':'Customer','Web Order #':'Web Order #','PO':'PO',
+    'Fabric':'Fabric','Color':'Color','Gsm':'Gsm','Uom':'Uom','Mrp Planweight':'Mrp Planweight','ORDER\nQTY':'Order Qty',
+    'Order\nStatus':'Order Status','Issue\ndate':'Issue Date','Issue to\ntransfer kg':'Issue To Transfer Kg',
+    'WEIGHT\nS-F':'Weight S-F','DATE\nS-F':'Date S-F','SIZE\nS-F':'Size S-F','PC\nS-F':'PC S-F','SF\nTYPE':'SF Type',
+    'REQUESTED\nPERSON':'Requested Person','DEPARTMENT\nS-F':'Department S-F','TOKEN#':'Token#',
+    'REJECTION\nREASON':'Rejection Reason','REMARKS ':'Remarks', 'Remarks':'Remarks'
+  },
+  async import_(file){
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type:'array', cellDates:true });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { defval:'' });
+    if (!rows.length) { Utils.toast('No rows found in file', 'err'); return; }
+    const mapped = rows.map(row => {
+      const o = {};
+      Object.keys(row).forEach(k => {
+        const target = ExcelIO.COLMAP[k] || ExcelIO.COLMAP[k.trim()];
+        if (target) o[target] = row[k] instanceof Date ? row[k].toISOString().slice(0,10) : row[k];
+      });
+      o['SF Status'] = o['SF Status'] || 'Pending';
+      return o;
+    }).filter(o => o['Customer'] || o['Fabric']);
+    if (!mapped.length) { Utils.toast('No matching columns found', 'err'); return; }
+    try {
+      const res = await SheetSync.save('saveRequests', mapped);
+      const saved = res.requests || mapped;
+      saved.forEach(s => {
+        const i = APP_DATA.requests.findIndex(x => x['Token#'] === s['Token#']);
+        if (i > -1) APP_DATA.requests[i] = s; else APP_DATA.requests.push(s);
+      });
+      Requests.render(); Dashboard.render();
+      Utils.toast(mapped.length + ' row(s) imported', 'ok');
+    } catch (e) {}
+    document.getElementById('importFile').value = '';
+  },
+  export_(){
+    const head = ['Token#','Posted Date','Order Type','Customer','Web Order #','PO','Fabric','Color','Gsm','Uom',
+      'Mrp Planweight','Order Qty','Order Status','Issue Date','Issue To Transfer Kg','Weight S-F','Date S-F',
+      'Size S-F','PC S-F','SF Type','Requested Person','Department S-F','SF Status','Rejection Reason','Remarks'];
+    const data = APP_DATA.requests.map(r => head.map(h => r[h] ?? ''));
+    const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Shortfall Requests');
+    XLSX.writeFile(wb, 'shortfall-requests-' + Utils.todayISO() + '.xlsx');
+  }
+};
+
+// ---------- Users (admin) ----------
+const Users = {
+  list: [],
+  async render(){
+    try {
+      const r = await SheetSync.call('getUsers');
+      this.list = r.users;
+    } catch (e) { Utils.toast(e.message, 'err'); return; }
+    document.getElementById('usersTableBody').innerHTML = this.list.map(u => `
+      <tr><td>${Utils.escapeHtml(u.username)}</td><td>${Utils.escapeHtml(u.name)}</td><td>${u.role}</td>
+      <td><button class="btn btn-sm btn-ghost" onclick="Users.openModal('${u.username}')"><i class="bi bi-pencil"></i></button>
+      ${u.username !== Auth.me.username ? `<button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="Users.delete_('${u.username}')"><i class="bi bi-trash"></i></button>` : ''}
+      </td></tr>`).join('') || `<tr><td colspan="4" class="text-center text-muted py-4">No users</td></tr>`;
+  },
+  openModal(username){
+    const u = username ? this.list.find(x => x.username === username) : null;
+    document.getElementById('userModalTitle').textContent = u ? 'Edit User' : 'New User';
+    document.getElementById('usOrigUsername').value = u ? u.username : '';
+    document.getElementById('usUsername').value = u ? u.username : '';
+    document.getElementById('usUsername').disabled = !!u;
+    document.getElementById('usName').value = u ? u.name : '';
+    document.getElementById('usRole').value = u ? u.role : 'user';
+    document.getElementById('usPassword').value = '';
+    new bootstrap.Modal(document.getElementById('userModal')).show();
+  },
+  async save(){
+    const username = document.getElementById('usUsername').value.trim().toLowerCase();
+    const name = document.getElementById('usName').value.trim();
+    const role = document.getElementById('usRole').value;
+    const pass = document.getElementById('usPassword').value;
+    if (!username || !name) { Utils.toast('Username and name are required', 'err'); return; }
+    const existing = this.list.find(u => u.username === username);
+    if (!existing && !pass) { Utils.toast('Password is required for a new user', 'err'); return; }
+    const rec = { username, name, role, perms:{} };
+    if (pass) rec.passwordHash = await Utils.sha256(pass);
+    const next = this.list.filter(u => u.username !== username);
+    next.push(rec);
+    try {
+      await SheetSync.call('saveUsers', next);
+      bootstrap.Modal.getInstance(document.getElementById('userModal')).hide();
+      Users.render();
+      Utils.toast('User saved', 'ok');
+    } catch (e) { Utils.toast(e.message, 'err'); }
+  },
+  async delete_(username){
+    if (!confirm('Delete user ' + username + '?')) return;
+    const next = this.list.filter(u => u.username !== username);
+    try { await SheetSync.call('saveUsers', next); Users.render(); Utils.toast('User deleted', 'ok'); }
+    catch (e) { Utils.toast(e.message, 'err'); }
+  }
+};
+
+// ---------- Activity log (admin) ----------
+const ActivityLog = {
+  async load(){
+    try {
+      const r = await SheetSync.call('getLog', { from: document.getElementById('logFrom').value, to: document.getElementById('logTo').value });
+      document.getElementById('logTableBody').innerHTML = r.rows.slice().reverse().map(row => `
+        <tr><td>${Utils.escapeHtml(row['Time'])}</td><td>${Utils.escapeHtml(row['Name'])}</td>
+        <td>${Utils.escapeHtml(row['Action'])}</td><td>${Utils.escapeHtml(row['Token#'])}</td><td>${Utils.escapeHtml(row['Details'])}</td></tr>`
+      ).join('') || `<tr><td colspan="5" class="text-center text-muted py-4">No activity in this range</td></tr>`;
+    } catch (e) { Utils.toast(e.message, 'err'); }
+  }
+};
+
+// ---------- Boot ----------
+window.addEventListener('DOMContentLoaded', () => { Auth.restore(); });
+setInterval(() => { if (Auth.creds.token) SheetSync.call('me').catch(() => {}); }, 600000);
+</script>
+</body>
+</html>
