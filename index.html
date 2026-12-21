@@ -187,10 +187,10 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
             <div class="col-6 col-md-2"><label class="form-label small mb-1">SF Type</label><input class="form-control form-control-sm" id="qType" list="dlSFType"></div>
             <div class="col-6 col-md-2"><label class="form-label small mb-1">Department</label><input class="form-control form-control-sm" id="qDept" list="dlDept"></div>
             <div class="col-6 col-md-2"><label class="form-label small mb-1">Requested Person</label><input class="form-control form-control-sm" id="qPerson" list="dlPerson"></div>
-            <div class="col-md-4"><label class="form-label small mb-1">Find order</label><input class="form-control form-control-sm" id="qSearch" placeholder="Web order, customer, fabric…" oninput="Quick.render()"></div>
+            <div class="col-md-4"><label class="form-label small mb-1">Find order</label><select class="form-select form-select-sm mb-1" id="qScale" onchange="Quick.render()"><option value="letters">Sizes: XS – 5XL</option><option value="numbers">Sizes: 28 – 52</option></select><input class="form-control form-control-sm" id="qSearch" placeholder="Web order, customer, fabric…" oninput="Quick.render()"></div>
           </div>
           <div class="table-wrapper" style="max-height:360px;overflow:auto"><table class="data-table w-100">
-            <thead><tr><th>Web Order #</th><th>Customer</th><th>Fabric</th><th>Color</th><th>Gsm</th><th>Order Qty</th><th>Already S-F</th><th>XS</th><th>S</th><th>M</th><th>L</th><th>XL</th><th>2XL</th><th>3XL</th><th>4XL</th><th>5XL</th><th>Other (28=3)</th><th>PC S-F</th><th>Weight S-F</th><th>Remarks</th></tr></thead>
+            <thead><tr><th>Web Order # / Customer</th><th>Order Qty</th><th>Already S-F</th><th>Other (54=3)</th><th>PC S-F</th><th>Fabric</th><th>Color</th><th>Gsm</th><th>Weight S-F</th><th>Remarks</th></tr></thead>
             <tbody id="qBody" oninput="Quick.input(event)" onkeydown="Quick.nav(event)"></tbody>
           </table></div>
           <div class="d-flex justify-content-between align-items-center mt-2">
@@ -343,12 +343,13 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         <div class="col-md-3"><label class="form-label">Order Type</label><input class="form-control" id="fbType" list="dlOrderType"></div>
         <div class="col-md-3"><label class="form-label">Customer</label><input class="form-control" id="fbCustomer"></div>
         <div class="col-md-3"><label class="form-label">Web Order #</label><input class="form-control" id="fbOrder"></div>
+        <div class="col-md-3"><label class="form-label">Order Qty</label><input type="number" min="0" class="form-control" id="fbPcs"></div>
       </div>
       <div class="table-wrapper"><table class="data-table w-100">
-        <thead><tr><th>Fabric</th><th>Color</th><th>Gsm</th><th>Uom</th><th>Mrp Planweight</th><th>Pcs</th><th></th></tr></thead>
+        <thead><tr><th>Fabric</th><th>Color</th><th>Gsm</th><th>Uom</th><th>Mrp Planweight</th><th></th></tr></thead>
         <tbody id="fbLines"></tbody>
       </table></div>
-      <button class="btn btn-sm btn-ghost mt-2" onclick="Fabrics.addLine({ Pcs: document.querySelector('#fbLines [data-k=Pcs]')?.value || '' })"><i class="bi bi-plus-lg"></i> Add fabric line</button>
+      <button class="btn btn-sm btn-ghost mt-2" onclick="Fabrics.addLine()"><i class="bi bi-plus-lg"></i> Add fabric line</button>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary-dark" id="fbSave" onclick="Fabrics.save()">Save Order</button></div>
   </div></div>
@@ -693,7 +694,7 @@ function isoDate(v){
 }
 const Fabrics = {
   HEAD: ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight','Pcs'],
-  LINE: ['Fabric','Color','Gsm','Uom','Mrp Planweight','Pcs'],
+  LINE: ['Fabric','Color','Gsm','Uom','Mrp Planweight'],
   editing: [],
   key(r){ return ['Web Order #','Fabric','Color','Gsm'].map(k => String(r[k] ?? '').trim().toUpperCase()).join('|'); },
   orderRows(no){ const n = String(no).trim().toUpperCase(); return APP_DATA.fabrics.filter(r => String(r['Web Order #']).trim().toUpperCase() === n); },
@@ -711,11 +712,11 @@ const Fabrics = {
       let w = 0, p = 0;
       rows.forEach((r, i) => {
         w += Utils.num(r['Mrp Planweight']); p = Math.max(p, Utils.num(r['Pcs'])); lines++;
-        html += '<tr>' + this.HEAD.map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('') +
+        html += '<tr>' + this.HEAD.slice(0,-1).map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('') + (i ? '' : `<td rowspan="${rows.length}">${Utils.escapeHtml(r['Pcs'])}</td>`) +
           `<td>${i ? '' : `<button class="btn btn-sm btn-ghost" title="Edit order" data-order="${Utils.escapeHtml(no)}" onclick="Fabrics.open(this.dataset.order)"><i class="bi bi-pencil"></i></button>`}</td></tr>`;
       });
       kg += w; pcs += p;
-      if (rows.length > 1) html += `<tr class="fw-semibold"><td colspan="8" class="text-end">${Utils.escapeHtml(no)} total</td><td>${w.toFixed(3)}</td><td>${p}</td><td></td></tr>`;
+      if (rows.length > 1) html += `<tr class="fw-semibold"><td colspan="8" class="text-end">${Utils.escapeHtml(no)} total</td><td>${w.toFixed(3)}</td><td></td><td></td></tr>`;
     });
     document.getElementById('fabBody').innerHTML = html || '<tr><td colspan="11" class="text-center text-muted py-4">No orders yet. Upload an Excel file or add a new order.</td></tr>';
     document.getElementById('fabTotals').textContent = `${groups.size} orders · ${lines} lines · Plan weight ${kg.toFixed(3)} · ${pcs} pcs`;
@@ -723,7 +724,7 @@ const Fabrics = {
   open(no){
     this.editing = no === undefined ? [] : this.orderRows(no);
     const f = this.editing[0] || {};
-    [['fbDate','Posted Date',Utils.todayISO()],['fbType','Order Type','Sublimation'],['fbCustomer','Customer',''],['fbOrder','Web Order #','']]
+    [['fbDate','Posted Date',Utils.todayISO()],['fbType','Order Type','Sublimation'],['fbCustomer','Customer',''],['fbOrder','Web Order #',''],['fbPcs','Pcs','']]
       .forEach(([id,k,def]) => document.getElementById(id).value = f[k] ?? def);
     document.getElementById('fbLines').innerHTML = '';
     (this.editing.length ? this.editing : [{}]).forEach(r => this.addLine(r));
@@ -744,7 +745,7 @@ const Fabrics = {
   },
   async save(){
     const g = id => document.getElementById(id).value.trim();
-    const head = { 'Posted Date': g('fbDate'), 'Order Type': g('fbType'), 'Customer': g('fbCustomer'), 'Web Order #': g('fbOrder') };
+    const head = { 'Posted Date': g('fbDate'), 'Order Type': g('fbType'), 'Customer': g('fbCustomer'), 'Web Order #': g('fbOrder'), 'Pcs': g('fbPcs') };
     if (!head['Customer'] || !head['Web Order #']) return Utils.toast('Customer and Web Order # are required', 'err');
     const isNew = !this.editing.length;
     const other = this.orderRows(head['Web Order #']).some(r => !this.editing.includes(r));
@@ -818,51 +819,71 @@ const Fabrics = {
 
 // ---------- Quick shortfall entry (order lines from Fabric Details) ----------
 const Quick = {
-  SIZES: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'],
-  draft: {}, // typed values by fabric line ID, kept while searching
+  SCALES: { letters: ['XS','S','M','L','XL','2XL','3XL','4XL','5XL'], numbers: ['28','30','32','34','36','38','40','42','44','46','48','50','52'] },
+  get SIZES(){ return this.SCALES[document.getElementById('qScale').value]; },
+  setHead(){
+    const row = document.getElementById('qBody').closest('table').querySelector('thead tr');
+    row.querySelectorAll('.qs').forEach(x => x.remove());
+    row.children[2].insertAdjacentHTML('afterend', this.SIZES.map(s => `<th class="qs">${s}</th>`).join(''));
+  },
+  ord: {},   // typed once per order: sizes and PC S-F
+  draft: {}, // typed per fabric line: weight and remarks
+  box(k, v, width){
+    return `<input class="form-control form-control-sm px-1" style="width:${width}px" data-k="${k}" inputmode="${k === 'size' || k === 'rem' ? 'text' : 'decimal'}" value="${Utils.escapeHtml(v ?? '')}">`;
+  },
   render(){
+    this.setHead();
     const date = document.getElementById('qDate');
     if (!date.value) date.value = Utils.todayISO();
     Utils.fillDatalist('dlPerson','reqPersons');
     const words = document.getElementById('qSearch').value.toLowerCase().split(/\s+/).filter(Boolean);
     const done = {};
-    APP_DATA.requests.forEach(r => { if (r['SF Status'] !== 'Rejected') { const k = String(r['Web Order #']); done[k] = (done[k]||0) + Utils.num(r['PC S-F']); } });
-    const all = APP_DATA.fabrics.filter(f => {
-      const text = ['Web Order #','Customer','Fabric','Color'].map(k => f[k]).join(' ').toLowerCase();
-      return words.every(w => text.includes(w));
+    APP_DATA.requests.forEach(r => { if (r['SF Status'] !== 'Rejected') { const n = String(r['Web Order #']); done[n] = (done[n]||0) + Utils.num(r['PC S-F']); } });
+    const groups = new Map();
+    APP_DATA.fabrics.forEach(f => { const n = String(f['Web Order #']); if (!groups.has(n)) groups.set(n, []); groups.get(n).push(f); });
+    let html = '', shown = 0, hidden = 0;
+    groups.forEach((lines, no) => {
+      const text = lines.map(f => [no, f['Customer'], f['Fabric'], f['Color']].join(' ')).join(' ').toLowerCase();
+      if (!words.every(w => text.includes(w))) return;
+      if (shown >= 100) { hidden++; return; }
+      shown += lines.length;
+      const o = this.ord[no] || {}, span = `rowspan="${lines.length}"`, e = Utils.escapeHtml;
+      lines.forEach((f, i) => {
+        const d = this.draft[f['ID']] || {};
+        html += `<tr data-id="${e(f['ID'])}" data-order="${e(no)}">` + (i ? '' :
+          `<td ${span}><b>${e(no)}</b><br><small>${e(f['Customer'])}</small><br><button class="btn btn-sm btn-ghost" tabindex="-1" onclick="Quick.fillOrder(this.closest('tr').dataset.order)">Full order</button></td>` +
+          `<td ${span}>${e(f['Pcs'])}</td><td ${span}>${done[no] || ''}</td>` +
+          this.SIZES.map(s => `<td ${span} style="padding:2px">${this.box(s, o[s], 46)}</td>`).join('') +
+          `<td ${span}>${this.box('size', o.size, 110)}</td><td ${span}>${this.box('pcs', o.pcs, 64)}<div class="small text-muted qsum">${e(this.text(o))}</div></td>`) +
+          `<td>${e(f['Fabric'])}</td><td>${e(f['Color'])}</td><td>${e(f['Gsm'])}</td><td>${this.box('wt', d.wt, 80)}</td><td>${this.box('rem', d.rem, 120)}</td></tr>`;
+      });
     });
-    const rows = all.slice(0, 100);
-    const seen = new Set();
-    document.getElementById('qBody').innerHTML = rows.map(f => {
-      const no = String(f['Web Order #']), first = !seen.has(no); seen.add(no);
-      const d = this.draft[f['ID']] || {};
-      const box = (k, width) => `<td style="padding:2px"><input class="form-control form-control-sm px-1" style="width:${width}px" data-k="${k}" inputmode="${k === 'size' || k === 'rem' ? 'text' : 'decimal'}" value="${Utils.escapeHtml(d[k] ?? '')}"></td>`;
-      return `<tr data-id="${Utils.escapeHtml(f['ID'])}">` +
-        `<td>${Utils.escapeHtml(no)}${first ? ` <button class="btn btn-sm btn-ghost" tabindex="-1" data-order="${Utils.escapeHtml(no)}" onclick="Quick.fillOrder(this.dataset.order)">Full order</button>` : ''}</td>` +
-        ['Customer','Fabric','Color','Gsm','Pcs'].map(k => `<td>${Utils.escapeHtml(f[k])}</td>`).join('') +
-        `<td>${first ? done[no] || '' : ''}</td>` + this.SIZES.map(s => box(s, 46)).join('') +
-        box('size', 110) + box('pcs', 64) + box('wt', 80) + box('rem', 120) + '</tr>';
-    }).join('') || '<tr><td colspan="20" class="text-center text-muted py-3">No order lines. Add orders in Fabric Details.</td></tr>';
-    if (all.length > rows.length) document.getElementById('qBody').insertAdjacentHTML('beforeend', `<tr><td colspan="20" class="text-muted">${all.length - rows.length} more lines. Use Find order.</td></tr>`);
+    if (hidden) html += `<tr><td colspan="23" class="text-muted">${hidden} more orders. Use Find order.</td></tr>`;
+    document.getElementById('qBody').innerHTML = html || '<tr><td colspan="23" class="text-center text-muted py-3">No order lines. Add orders in Fabric Details.</td></tr>';
     this.count();
   },
   input(e){
-    const i = e.target, tr = i.closest('tr'), id = tr.dataset.id, k = i.dataset.k;
-    const d = this.draft[id] || (this.draft[id] = {});
-    d[k] = i.value;
-    if (k === 'size' || this.SIZES.includes(k)) {
-      const list = this.list(d);
-      if (list.length) d.pcs = String(list.reduce((s,x) => s + x.pcs, 0));
-      else if (d.fromSize) d.pcs = '';
-      d.fromSize = !!list.length;
-      tr.querySelector('[data-k="pcs"]').value = d.pcs || '';
+    const i = e.target, tr = i.closest('tr'), k = i.dataset.k;
+    if (k === 'wt' || k === 'rem') {
+      (this.draft[tr.dataset.id] || (this.draft[tr.dataset.id] = {}))[k] = i.value;
+    } else {
+      const o = this.ord[tr.dataset.order] || (this.ord[tr.dataset.order] = {});
+      o[k] = i.value;
+      if (k !== 'pcs') {
+        const list = this.list(o);
+        if (list.length) o.pcs = String(list.reduce((s,x) => s + x.pcs, 0));
+        else if (o.fromSize) o.pcs = '';
+        o.fromSize = !!list.length;
+        tr.querySelector('[data-k="pcs"]').value = o.pcs || '';
+        tr.querySelector('.qsum').textContent = this.text(o);
+      }
     }
     this.count();
   },
-  // size columns + "Other" box -> one entry per size
-  list(d){
-    const grid = this.SIZES.filter(s => Utils.num(d[s]) > 0).map(s => ({ size: s, pcs: Utils.num(d[s]) }));
-    return grid.concat(this.sizes(d.size) || []);
+  text(o){ return this.list(o).map(s => s.size + '=' + s.pcs).join(', '); },
+  list(o){
+    const grid = [...this.SCALES.letters, ...this.SCALES.numbers].filter(s => Utils.num(o[s]) > 0).map(s => ({ size: s, pcs: Utils.num(o[s]) }));
+    return grid.concat(this.sizes(o.size) || []);
   },
   // "28=3 30=4" -> one entry per size; null if it is a plain size name
   sizes(text){
@@ -870,67 +891,67 @@ const Quick = {
     const list = [...String(text || '').matchAll(re)].map(m => ({ size: m[1].trim(), pcs: Number(m[2]) }));
     return list.length && !String(text).replace(re, '').replace(/[\s,;]/g, '') ? list : null;
   },
-  // whole order rejected: fill total pieces on every line; sizes and weight are typed by the user
+  // whole order rejected: PC S-F = order qty; weight is typed by the user
   fillOrder(no){
-    APP_DATA.fabrics.filter(f => String(f['Web Order #']) === no).forEach(f => {
-      if (Utils.num(f['Pcs']) > 0) this.draft[f['ID']] = { ...this.draft[f['ID']], pcs: String(f['Pcs']), fromSize:false };
-    });
+    const f = Fabrics.orderRows(no)[0];
+    this.ord[no] = { pcs: String(f['Pcs']) };
     this.render();
   },
-  // Enter / arrow keys move to the same box in the next or previous line
+  // Enter / up / down: same column, next box. Left / right: next box in the line
   nav(e){
-    const i = e.target;
-    if (!i.dataset.k) return;
-    const side = e.key === 'ArrowRight' && i.selectionStart === i.value.length ? 'nextElementSibling'
-      : e.key === 'ArrowLeft' && i.selectionEnd === 0 ? 'previousElementSibling' : '';
-    const step = e.key === 'Enter' || e.key === 'ArrowDown' ? 'nextElementSibling' : e.key === 'ArrowUp' ? 'previousElementSibling' : '';
-    const cell = side ? i.closest('td')[side] : step ? i.closest('tr')[step]?.querySelector(`[data-k="${i.dataset.k}"]`)?.closest('td') : null;
-    const next = cell && cell.querySelector('input');
+    const i = e.target, k = i.dataset.k;
+    if (!k) return;
+    let next;
+    if (['Enter','ArrowDown','ArrowUp'].includes(e.key)) {
+      const col = [...document.querySelectorAll(`#qBody [data-k="${k}"]`)];
+      next = col[col.indexOf(i) + (e.key === 'ArrowUp' ? -1 : 1)];
+    } else if ((e.key === 'ArrowRight' && i.selectionStart === i.value.length) || (e.key === 'ArrowLeft' && i.selectionEnd === 0)) {
+      const row = [...i.closest('tr').querySelectorAll('input')];
+      next = row[row.indexOf(i) + (e.key === 'ArrowRight' ? 1 : -1)];
+    }
     if (next) { e.preventDefault(); next.focus(); next.select(); }
   },
+  // orders that have anything typed, with their fabric lines that have a weight
   filled(){
-    return APP_DATA.fabrics.filter(f => { const d = this.draft[f['ID']]; return d && (Utils.num(d.pcs) > 0 || Utils.num(d.wt) > 0); });
+    const nos = [...new Set(APP_DATA.fabrics.map(f => String(f['Web Order #'])))];
+    return nos.map(no => {
+      const o = this.ord[no] || {}, all = Fabrics.orderRows(no);
+      return { no, o, lines: all.filter(f => Utils.num((this.draft[f['ID']] || {}).wt) > 0) };
+    }).filter(x => x.lines.length || Utils.num(x.o.pcs) > 0 || x.o.size);
   },
   count(){
-    const lines = this.filled();
-    const kg = lines.reduce((s,f) => s + Utils.num(this.draft[f['ID']].wt), 0);
-    document.getElementById('qCount').textContent = `${lines.length} shortfall line(s) ready · ${kg.toFixed(3)} weight`;
+    const list = this.filled();
+    const pcs = list.reduce((s,x) => s + Utils.num(x.o.pcs), 0);
+    const kg = list.reduce((s,x) => s + x.lines.reduce((t,f) => t + Utils.num(this.draft[f['ID']].wt), 0), 0);
+    document.getElementById('qCount').textContent = `${list.length} order(s) · ${pcs} shortfall pcs · ${kg.toFixed(3)} weight`;
   },
   async save(){
     const g = id => document.getElementById(id).value.trim();
-    const lines = this.filled();
-    if (lines.some(f => { const t = this.draft[f['ID']].size || ''; return /[=:]/.test(t) && !this.sizes(t); }))
-      return Utils.toast('Check the Other box. Write it like 28=3, 30=4', 'err');
-    const noWt = lines.find(f => !(Utils.num(this.draft[f['ID']].wt) > 0));
-    if (noWt) return Utils.toast('Enter Weight S-F for ' + noWt['Web Order #'] + ' - ' + noWt['Fabric'], 'err');
-    const data = lines.flatMap(f => {
+    const list = this.filled();
+    if (!list.length) return Utils.toast('Enter shortfall qty and weight first', 'err');
+    for (const x of list) {
+      if (/[=:]/.test(x.o.size || '') && !this.sizes(x.o.size)) return Utils.toast(x.no + ': write Other like 54=3, 56=4', 'err');
+      if (!(Utils.num(x.o.pcs) > 0)) return Utils.toast(x.no + ': enter shortfall qty', 'err');
+      if (!x.lines.length) return Utils.toast(x.no + ': enter fabric weight', 'err');
+    }
+    const data = list.flatMap(x => x.lines.map((f, i) => {
       const d = this.draft[f['ID']];
-      const found = this.list(d);
-      const list = found.length ? found : [{ size: d.size || '', pcs: d.pcs || '' }];
-      const sum = list.reduce((s,x) => s + Utils.num(x.pcs), 0);
-      return list.map(x => {
-      const o = { 'Token#':'', 'Order Qty': f['Pcs'], 'Order Status':'Pending', 'Date S-F': g('qDate'), 'SF Type': g('qType'),
-        'Department S-F': g('qDept'), 'Requested Person': g('qPerson'), 'SF Status':'Pending',
-        'PC S-F': x.pcs, 'Size S-F': x.size,
-        // a typed total weight is split between sizes by pieces
-        'Weight S-F': list.length > 1 && sum ? (Utils.num(d.wt) * x.pcs / sum).toFixed(3) : d.wt || '', 'Remarks': d.rem || '' };
-      ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight'].forEach(k => o[k] = f[k]);
-      return o;
-      });
-    });
-    const top = {};
-    const group = o => o['Web Order #'] + '|' + String(o['Size S-F']).toUpperCase();
-    data.forEach(o => { const g = group(o); if (!top[g] || Utils.num(o['PC S-F']) > Utils.num(top[g]['PC S-F'])) top[g] = o; });
-    data.forEach(o => { if (top[group(o)] !== o) o['PC S-F'] = ''; });
-    if (!data.length) return Utils.toast('Enter PC S-F or Weight S-F in at least one line', 'err');
+      const sizes = this.list(x.o).map(s => s.size + '=' + s.pcs).join(', ') || x.o.size || '';
+      // qty and sizes go on the first fabric line of the order only
+      const row = { 'Token#':'', 'Order Qty': i ? '' : f['Pcs'], 'PC S-F': i ? '' : x.o.pcs, 'Size S-F': i ? '' : sizes,
+        'Weight S-F': d.wt, 'Remarks': d.rem || '', 'Order Status':'Pending', 'SF Status':'Pending',
+        'Date S-F': g('qDate'), 'SF Type': g('qType'), 'Department S-F': g('qDept'), 'Requested Person': g('qPerson') };
+      ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight'].forEach(k => row[k] = f[k]);
+      return row;
+    }));
     const btn = document.getElementById('qSave'); btn.disabled = true;
     try {
       const res = await SheetSync.save('saveRequests', data);
       APP_DATA.requests.push(...(res.requests || data));
       Utils.rememberList('reqPersons', g('qPerson'));
-      this.draft = {};
-      Requests.render(); Dashboard.render();
-      Utils.toast(data.length + ' shortfall(s) saved', 'ok');
+      this.ord = {}; this.draft = {};
+      this.render(); Requests.render(); Dashboard.render();
+      Utils.toast(list.length + ' order shortfall(s) saved', 'ok');
     } catch (e) {} finally { btn.disabled = false; }
   }
 };
