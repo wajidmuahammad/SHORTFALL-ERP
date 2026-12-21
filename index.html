@@ -211,6 +211,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
       <div class="nav-item" data-page="requests" onclick="Nav.go('requests')"><i class="bi bi-exclamation-triangle"></i>Shortfall Requests</div>
       <div class="nav-item" data-page="entry" onclick="Nav.go('entry')"><i class="bi bi-keyboard"></i>Data Entry</div>
       <div class="nav-item" data-page="fabrics" onclick="Nav.go('fabrics')"><i class="bi bi-grid-3x3"></i>Fabric Details</div>
+      <div class="nav-item" data-page="summary" onclick="Nav.go('summary')"><i class="bi bi-bar-chart-line"></i>Summary</div>
       <div class="nav-section admin-only">Admin</div>
       <div class="nav-item admin-only" data-page="users" onclick="Nav.go('users')"><i class="bi bi-people"></i>User Management</div>
       <div class="nav-item admin-only" data-page="activitylog" onclick="Nav.go('activitylog')"><i class="bi bi-journal-text"></i>Activity Log</div>
@@ -377,6 +378,62 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         </table></div></div>
       </div>
 
+      <!-- ===== SUMMARY ===== -->
+      <div class="page" id="page-summary">
+        <div class="card mb-3">
+          <div class="d-flex flex-wrap gap-2 align-items-end justify-content-between">
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-sm btn-ghost" data-range="today" onclick="Summary.quick('today')">Today</button>
+              <button class="btn btn-sm btn-ghost" data-range="yesterday" onclick="Summary.quick('yesterday')">Yesterday</button>
+              <button class="btn btn-sm btn-ghost" data-range="week" onclick="Summary.quick('week')">Last Week</button>
+              <button class="btn btn-sm btn-ghost" data-range="month" onclick="Summary.quick('month')">Last Month</button>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-end">
+              <div><label class="form-label small mb-1">From</label><input type="date" class="form-control form-control-sm" id="sumFrom" onchange="Summary.custom()"></div>
+              <div><label class="form-label small mb-1">To</label><input type="date" class="form-control form-control-sm" id="sumTo" onchange="Summary.custom()"></div>
+              <button class="btn btn-sm btn-ghost" onclick="Summary.export_()"><i class="bi bi-download"></i> Export Excel</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Requests</div><div class="value" id="smTotal">0</div></div>
+            <div class="icon" style="background:var(--primary-50);color:var(--primary)"><i class="bi bi-list-check"></i></div></div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Shortfall Pcs</div><div class="value" id="smPcs">0</div></div>
+            <div class="icon" style="background:var(--info-light);color:var(--info)"><i class="bi bi-boxes"></i></div></div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Shortfall Weight (kg)</div><div class="value" id="smWeight">0</div></div>
+            <div class="icon" style="background:var(--warning-light);color:var(--warning)"><i class="bi bi-speedometer"></i></div></div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Rejected</div><div class="value" id="smRejected">0</div></div>
+            <div class="icon" style="background:var(--danger-light);color:var(--danger)"><i class="bi bi-x-circle"></i></div></div></div></div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-7"><div class="card"><h6 class="mb-3">Shortfall weight, by department (kg)</h6><canvas id="chartSumDept" height="110"></canvas></div></div>
+          <div class="col-md-5"><div class="card"><h6 class="mb-3">Requests by SF Type</h6><canvas id="chartSumType" height="110"></canvas></div></div>
+        </div>
+
+        <div class="card p-0 mb-3"><div class="table-wrapper" style="max-height:none">
+          <table class="data-table w-100">
+            <thead><tr><th>Shortfall Reason</th><th>Requests</th><th>Pcs</th><th>Weight (kg)</th></tr></thead>
+            <tbody id="sumReasonBody"></tbody>
+          </table>
+        </div></div>
+
+        <div class="card p-0"><div class="table-wrapper">
+          <table class="data-table">
+            <thead><tr>
+              <th>Token#</th><th>Date S-F</th><th>Customer</th><th>Web Order #</th><th>Fabric</th><th>Weight S-F</th>
+              <th>PC S-F</th><th>SF Type</th><th>Reason</th><th>Dept S-F</th><th>Status</th>
+            </tr></thead>
+            <tbody id="sumTableBody"></tbody>
+          </table>
+        </div></div>
+      </div>
+
       <!-- ===== USERS (admin) ===== -->
       <div class="page" id="page-users">
         <div class="d-flex justify-content-between mb-3"><h6 class="m-0">User Management</h6>
@@ -441,13 +498,11 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           <div class="col-md-3"><label class="form-label">Size S-F</label><input class="form-control" id="rfSizeSF"></div>
           <div class="col-md-3"><label class="form-label">PC S-F</label><input type="number" class="form-control" id="rfPcSF"></div>
           <div class="col-md-3"><label class="form-label">SF Type</label>
-            <input class="form-control" id="rfSFType" list="dlSFType"><datalist id="dlSFType">
-              <option value="Shortage"><option value="Damage"><option value="Quality Reject"><option value="Extra Requirement"></datalist></div>
+            <input class="form-control" id="rfSFType" list="dlSFType"><datalist id="dlSFType"></datalist></div>
 
           <div class="col-md-4"><label class="form-label">Requested Person</label><input class="form-control" id="rfReqPerson" list="dlPerson"><datalist id="dlPerson"></datalist></div>
           <div class="col-md-4"><label class="form-label">Department S-F</label>
-            <input class="form-control" id="rfDeptSF" list="dlDept"><datalist id="dlDept">
-              <option value="Cutting"><option value="Printing"><option value="Transfer"><option value="Stitching"><option value="Finishing"><option value="Warehouse"></datalist></div>
+            <input class="form-control" id="rfDeptSF" list="dlDept"><datalist id="dlDept"></datalist></div>
           <div class="col-md-4"><label class="form-label">SF Status</label>
             <select class="form-select" id="rfSFStatus"><option>Pending</option><option>Approved</option><option>Issued</option><option>Rejected</option></select></div>
 
@@ -485,7 +540,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
   </div></div>
 </div>
 
-<datalist id="dlReason"><option value="Printing Defect"><option value="Color / Shade Issue"><option value="Transfer / Press Defect"><option value="Cutting Mistake"><option value="Stitching Defect"><option value="Fabric Defect"><option value="Size / Measurement Issue"><option value="Pieces Missing"></datalist>
+<datalist id="dlReason"></datalist>
 <!-- ============ USER MODAL ============ -->
 <div class="modal fade" id="userModal" tabindex="-1">
   <div class="modal-dialog"><div class="modal-content">
@@ -676,6 +731,7 @@ const Nav = {
     if (page === 'users') Users.render();
     if (page === 'entry') { Entry.render(); document.getElementById('eFind').focus(); }
     if (page === 'fabrics') Fabrics.render();
+    if (page === 'summary') Summary.render();
     document.getElementById('sidebar').classList.remove('open');
   }
 };
@@ -706,6 +762,90 @@ const Dashboard = {
   }
 };
 
+// ---------- Summary: date-range view of the shortfall data ----------
+let chartSumDept, chartSumType;
+const Summary = {
+  HEAD: ['Token#','Posted Date','Order Type','Customer','Web Order #','PO','Fabric','Color','Gsm','Uom',
+    'Mrp Planweight','Order Qty','Order Status','Issue Date','Issue To Transfer Kg','Weight S-F','Date S-F',
+    'Size S-F','PC S-F','SF Type','Requested Person','Department S-F','SF Status','Rejection Reason','Remarks','SF Reason'],
+  el(id){ return document.getElementById(id); },
+  iso(d){ return d.toISOString().slice(0,10); },
+  // sets From/To for a quick-range button, then renders
+  quick(range){
+    const today = new Date(); today.setHours(0,0,0,0);
+    let from = new Date(today), to = new Date(today);
+    if (range === 'yesterday') { from.setDate(from.getDate() - 1); to.setDate(to.getDate() - 1); }
+    else if (range === 'week') from.setDate(from.getDate() - 6);
+    else if (range === 'month') from.setDate(from.getDate() - 29);
+    this.el('sumFrom').value = this.iso(from);
+    this.el('sumTo').value = this.iso(to);
+    [...document.querySelectorAll('[data-range]')].forEach(b => b.classList.toggle('btn-primary-dark', b.dataset.range === range));
+    this.render();
+  },
+  // editing the date boxes by hand is its own range — no quick button stays highlighted
+  custom(){
+    [...document.querySelectorAll('[data-range]')].forEach(b => b.classList.remove('btn-primary-dark'));
+    this.render();
+  },
+  filtered(){
+    const from = this.el('sumFrom').value, to = this.el('sumTo').value;
+    return APP_DATA.requests.filter(r => {
+      const d = String(r['Date S-F'] || '');
+      return d && (!from || d >= from) && (!to || d <= to);
+    });
+  },
+  render(){
+    if (!this.el('sumFrom').value || !this.el('sumTo').value) return this.quick('today');
+    const rows = this.filtered();
+    this.el('smTotal').textContent = rows.length;
+    this.el('smPcs').textContent = rows.reduce((s,r) => s + Utils.num(r['PC S-F']), 0);
+    this.el('smWeight').textContent = rows.reduce((s,r) => s + Utils.num(r['Weight S-F']), 0).toFixed(2);
+    this.el('smRejected').textContent = rows.filter(r => r['SF Status'] === 'Rejected').length;
+
+    const byDept = {};
+    rows.forEach(r => { const d = r['Department S-F'] || 'Unassigned'; byDept[d] = (byDept[d]||0) + Utils.num(r['Weight S-F']); });
+    const deptLabels = Object.keys(byDept), deptVals = deptLabels.map(l => +byDept[l].toFixed(2));
+    if (chartSumDept) chartSumDept.destroy();
+    chartSumDept = new Chart(this.el('chartSumDept'), { type:'bar',
+      data:{ labels: deptLabels, datasets:[{ label:'kg', data: deptVals, backgroundColor:'#1B4D3E' }] },
+      options:{ plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} } });
+
+    const byType = {};
+    rows.forEach(r => { const t = r['SF Type'] || 'Unspecified'; byType[t] = (byType[t]||0) + 1; });
+    if (chartSumType) chartSumType.destroy();
+    chartSumType = new Chart(this.el('chartSumType'), { type:'doughnut',
+      data:{ labels:Object.keys(byType), datasets:[{ data:Object.values(byType), backgroundColor:['#1B4D3E','#2D6B58','#F57F17','#0277BD','#C62828','#6E867D'] }] } });
+
+    const byReason = {};
+    rows.forEach(r => {
+      const reason = r['SF Reason'] || 'Unspecified';
+      const o = byReason[reason] || (byReason[reason] = { n:0, pcs:0, wt:0 });
+      o.n++; o.pcs += Utils.num(r['PC S-F']); o.wt += Utils.num(r['Weight S-F']);
+    });
+    const e = Utils.escapeHtml;
+    this.el('sumReasonBody').innerHTML = Object.entries(byReason).sort((a,b) => b[1].n - a[1].n)
+      .map(([reason,o]) => `<tr><td>${e(reason)}</td><td>${o.n}</td><td>${o.pcs}</td><td>${o.wt.toFixed(2)}</td></tr>`).join('')
+      || '<tr><td colspan="4" class="text-center text-muted py-3">No shortfall data in this range</td></tr>';
+
+    const badgeClass = { Pending:'badge-pending', Approved:'badge-approved', Issued:'badge-issued', Rejected:'badge-rejected' };
+    this.el('sumTableBody').innerHTML = rows.map(r => {
+      const status = r['SF Status'] || 'Pending';
+      return `<tr><td>${e(r['Token#'])}</td><td>${e(r['Date S-F'])}</td><td>${e(r['Customer'])}</td><td>${e(r['Web Order #'])}</td>
+        <td>${e(r['Fabric'])}</td><td>${e(r['Weight S-F'])}</td><td>${e(r['PC S-F'])}</td><td>${e(r['SF Type'])}</td>
+        <td>${e(r['SF Reason'])}</td><td>${e(r['Department S-F'])}</td>
+        <td><span class="badge-status ${badgeClass[status] || 'badge-pending'}">${e(status)}</span></td></tr>`;
+    }).join('') || '<tr><td colspan="11" class="text-center text-muted py-3">No shortfall data in this range</td></tr>';
+  },
+  export_(){
+    const rows = this.filtered();
+    const data = rows.map(r => this.HEAD.map(h => r[h] ?? ''));
+    const ws = XLSX.utils.aoa_to_sheet([this.HEAD, ...data]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Summary');
+    XLSX.writeFile(wb, 'shortfall-summary-' + this.el('sumFrom').value + '_to_' + this.el('sumTo').value + '.xlsx');
+  }
+};
+
 // ---------- Requests module ----------
 const Requests = {
   openModal(token){
@@ -723,6 +863,7 @@ const Requests = {
     set('rfSFType','SF Type'); set('rfReqPerson','Requested Person'); set('rfDeptSF','Department S-F');
     set('rfSFStatus','SF Status','Pending'); set('rfRejReason','Rejection Reason'); set('rfRemarks','Remarks'); set('rfReason','SF Reason');
     Utils.fillDatalist('dlFabric','fabricNames'); Utils.fillDatalist('dlPerson','reqPersons');
+    Utils.fillDatalist('dlSFType','sfTypes'); Utils.fillDatalist('dlDept','sfDepts'); Utils.fillDatalist('dlReason','sfReasons');
     new bootstrap.Modal(document.getElementById('requestModal')).show();
   },
   async save(){
@@ -744,6 +885,9 @@ const Requests = {
       if (i > -1) APP_DATA.requests[i] = saved; else APP_DATA.requests.push(saved);
       Utils.rememberList('fabricNames', data['Fabric']);
       Utils.rememberList('reqPersons', data['Requested Person']);
+      Utils.rememberList('sfTypes', data['SF Type']);
+      Utils.rememberList('sfDepts', data['Department S-F']);
+      Utils.rememberList('sfReasons', data['SF Reason']);
       bootstrap.Modal.getInstance(document.getElementById('requestModal')).hide();
       Requests.render(); Dashboard.render();
       Utils.toast('Request saved', 'ok');
@@ -958,6 +1102,7 @@ const Entry = {
   render(){
     if (!this.el('eDate').value) this.el('eDate').value = Utils.todayISO();
     Utils.fillDatalist('dlPerson','reqPersons');
+    Utils.fillDatalist('dlSFType','sfTypes'); Utils.fillDatalist('dlDept','sfDepts'); Utils.fillDatalist('dlReason','sfReasons');
     const orders = new Map(APP_DATA.fabrics.map(f => [String(f['Web Order #']), f['Customer']]));
     this.el('dlOrders').innerHTML = [...orders].map(([n,c]) => `<option value="${Utils.escapeHtml(n)}">${Utils.escapeHtml(c)}</option>`).join('');
   },
@@ -1089,6 +1234,9 @@ const Entry = {
       const res = await SheetSync.save('saveRequests', data);
       APP_DATA.requests.push(...(res.requests || data));
       Utils.rememberList('reqPersons', g('ePerson'));
+      Utils.rememberList('sfTypes', g('eType'));
+      Utils.rememberList('sfDepts', g('eDept'));
+      Utils.rememberList('sfReasons', reason);
       this.saved.unshift(`Token ${token} · ${reason} · ${this.no} · ${pcs} pcs · ${sizes} · ${picked.map(x => `${x.f['Fabric']} (${x.wt})`).join(', ')}`);
       this.el('eCount').innerHTML = `<i class="bi bi-trophy"></i> ${this.saved.length} orders saved this session`;
       this.el('eLog').innerHTML = this.saved.slice(0, 10).map(s => `<div><i class="bi bi-check-circle-fill text-success"></i> ${Utils.escapeHtml(s)}</div>`).join('');
