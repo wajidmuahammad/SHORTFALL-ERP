@@ -96,6 +96,17 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
   .main{margin-left:0}
 }
 </style>
+<style>
+#page-entry{max-width:900px;margin:0 auto}
+#page-entry .card{padding:16px;border-radius:14px}
+#page-entry .step{display:inline-flex;width:28px;height:28px;border-radius:50%;background:#1B4D3E;color:#fff;align-items:center;justify-content:center;margin-right:8px;font-size:14px}
+#page-entry input:focus{border-color:#1B4D3E;box-shadow:0 0 0 3px rgba(27,77,62,.25)}
+#page-entry input:not(:placeholder-shown).ew,#page-entry input[data-size]:not(:placeholder-shown){background:#e3f3ea;color:#0f2e25;font-weight:700}
+#eSizes{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(70px,1fr))}
+#eSizes input{width:100%!important;height:48px;font-size:18px}
+#eFabrics>div{border:1px solid rgba(128,128,128,.25);border-radius:10px;padding:8px 4px;margin-left:0;margin-right:0}
+#eBar{position:sticky;bottom:0;z-index:5;background:#0f2e25;color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:16px}
+</style>
 </head>
 <body>
 
@@ -213,10 +224,10 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         </div>
       </div>
 
-      <div class="page" id="page-entry" onkeydown="Entry.key(event)">
+      <div class="page" id="page-entry" onkeydown="Entry.key(event)" oninput="Entry.summary()">
         <div class="card mb-3"><div class="row g-2"><div class="col-6 col-md-3"><label class="form-label small mb-1">Date S-F</label><input class="form-control" id="eDate" type="date"></div><div class="col-6 col-md-3"><label class="form-label small mb-1">SF Type</label><input class="form-control" id="eType" list="dlSFType"></div><div class="col-6 col-md-3"><label class="form-label small mb-1">Department</label><input class="form-control" id="eDept" list="dlDept"></div><div class="col-6 col-md-3"><label class="form-label small mb-1">Requested Person</label><input class="form-control" id="ePerson" list="dlPerson"></div></div></div>
         <div class="card mb-3">
-          <label class="form-label fw-semibold">1. Order number likhein, phir Enter</label>
+          <label class="form-label fw-semibold"><span class="step">1</span>Order number likhein, phir Enter</label>
           <input class="form-control form-control-lg" id="eFind" list="dlOrders" autocomplete="off" placeholder="e.g. 0422-1" onchange="Entry.open(this.value)">
           <datalist id="dlOrders"></datalist>
         </div>
@@ -224,15 +235,16 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           <div class="card mb-3">
             <div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div id="eInfo"></div>
               <select class="form-select w-auto" id="eScale" onchange="Entry.sizeBoxes()"><option value="letters">XS – 5XL</option><option value="numbers">28 – 52</option></select></div>
-            <label class="form-label fw-semibold">2. Sizes ki qty</label>
+            <label class="form-label fw-semibold"><span class="step">2</span>Sizes ki qty</label>
             <div class="d-flex flex-wrap gap-2" id="eSizes" oninput="Entry.total(event)"></div>
             <div class="row g-2 mt-1">
               <div class="col-md-6"><label class="form-label small mb-1">Other size (54=3, 56=4)</label><input class="form-control" id="eOther" oninput="Entry.total(event)"></div>
               <div class="col-md-3"><label class="form-label small mb-1">Total shortfall pcs</label><input class="form-control form-control-lg fw-bold" id="ePcs" inputmode="numeric"></div>
             </div>
           </div>
-          <div class="card mb-3"><label class="form-label fw-semibold">3. Fabric ka weight (jo reject nahi, khali chorein)</label><div id="eFabrics"></div></div>
-          <button class="btn btn-primary-dark btn-lg w-100 mb-3" id="eSave" onclick="Entry.save()">Save &amp; Next (Ctrl + Enter)</button>
+          <div class="card mb-3"><label class="form-label fw-semibold"><span class="step">3</span>Fabric ka weight (jo reject nahi, khali chorein)</label><div id="eFabrics"></div></div>
+          <div id="eBar" class="d-flex flex-wrap justify-content-between align-items-center gap-2"><div id="eSum"></div>
+            <div class="d-flex gap-2"><button type="button" class="btn btn-outline-light" onclick="Entry.next()">Clear (Esc)</button><button class="btn btn-light btn-lg fw-bold" id="eSave" onclick="Entry.save()">Save &amp; Next</button></div></div>
         </div>
         <div class="card"><h6 id="eCount">Is session mein 0 orders save huay</h6><div id="eLog" class="small"></div></div>
       </div>
@@ -847,14 +859,29 @@ const Entry = {
     this.no = hits[0]; this.qty = {};
     this.el('eFind').value = this.no;
     const done = APP_DATA.requests.filter(r => String(r['Web Order #']) === this.no && r['SF Status'] !== 'Rejected').reduce((s,r) => s + Utils.num(r['PC S-F']), 0);
-    this.el('eInfo').innerHTML = `<h5 class="mb-1">${e(this.no)} · ${e(f['Customer'])}</h5>Order Qty <b>${e(f['Pcs'])}</b> · Already S-F <b>${done}</b>`;
-    this.el('eFabrics').innerHTML = lines.map(l => `<div class="row g-2 align-items-center mb-2" data-id="${e(l['ID'])}"><div class="col-md-6">${e(l['Fabric'])}<div class="small text-muted">${e(l['Color'])} · ${e(l['Gsm'])} GSM · ${e(l['Uom'])}</div></div><div class="col-5 col-md-2"><input class="form-control ew" inputmode="decimal" placeholder="Weight"></div><div class="col-7 col-md-4"><input class="form-control er" placeholder="Remarks"></div></div>`).join('');
+    this.el('eInfo').innerHTML = `<h5 class="mb-1">${e(this.no)} · ${e(f['Customer'])}</h5><div class="d-flex flex-wrap align-items-center gap-2"><span><i class="bi bi-lock"></i> Order Qty <b>${e(f['Pcs'])}</b> · Already S-F <b>${done}</b></span><button type="button" class="btn btn-sm btn-primary-dark" onclick="Entry.fullOrder()">Full Order</button></div>`;
+    this.el('eFabrics').innerHTML = lines.map(l => `<div class="row g-2 align-items-center mb-2" data-id="${e(l['ID'])}"><div class="col-md-4">${e(l['Fabric'])}<div class="small text-muted">${e(l['Color'])} · ${e(l['Gsm'])} GSM · ${e(l['Uom'])}</div></div><div class="col-4 col-md-2"><div class="small text-muted"><i class="bi bi-lock"></i> Order weight</div><b>${e(l['Mrp Planweight'])}</b></div><div class="col-4 col-md-2"><input class="form-control ew" inputmode="decimal" placeholder="S-F weight"></div><div class="col-4 col-md-4"><input class="form-control er" placeholder="Remarks"></div></div>`).join('');
     this.el('eOther').value = this.el('ePcs').value = '';
     this.el('eForm').style.display = '';
     this.sizeBoxes();
+    this.summary();
+  },
+  summary(){
+    const w = [...this.el('eFabrics').querySelectorAll('.ew')].map(i => Utils.num(i.value)).filter(v => v > 0);
+    this.el('eSum').innerHTML = `<b class="fs-5">${Utils.num(this.el('ePcs').value)} pcs</b> · ${w.length} fabric · ${w.reduce((a,b) => a + b, 0).toFixed(3)} weight<div class="small opacity-75">Ctrl + Enter = Save</div>`;
+  },
+  // whole order rejected: order qty and every fabric's order weight
+  fullOrder(){
+    const lines = Fabrics.orderRows(this.no);
+    this.qty = {}; this.el('eOther').value = '';
+    this.sizeBoxes();
+    this.el('ePcs').value = lines[0]['Pcs'];
+    [...this.el('eFabrics').children].forEach(d => d.querySelector('.ew').value = lines.find(l => l['ID'] === d.dataset.id)['Mrp Planweight']);
+    this.summary();
+    this.el('eSave').focus();
   },
   sizeBoxes(){
-    this.el('eSizes').innerHTML = this.SCALES[this.el('eScale').value].map(s => `<div class="text-center"><div class="fw-semibold">${s}</div><input class="form-control text-center" style="width:64px" inputmode="numeric" data-size="${s}" value="${Utils.escapeHtml(this.qty[s] ?? '')}"></div>`).join('');
+    this.el('eSizes').innerHTML = this.SCALES[this.el('eScale').value].map(s => `<div class="text-center"><div class="fw-semibold">${s}</div><input class="form-control text-center" style="width:64px" inputmode="numeric" data-size="${s}" placeholder="–" value="${Utils.escapeHtml(this.qty[s] ?? '')}"></div>`).join('');
     this.el('eSizes').querySelector('input').focus();
   },
   // "54=3, 56=4" -> [[size, pcs]]; null if not in this form
