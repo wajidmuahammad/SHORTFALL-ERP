@@ -208,7 +208,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
     </div>
     <nav class="sidebar-nav" id="sidebarNav">
       <div class="nav-item active" data-page="dashboard" onclick="Nav.go('dashboard')"><i class="bi bi-speedometer2"></i>Dashboard</div>
-      <div class="nav-item" data-page="requests" onclick="Nav.go('requests')"><i class="bi bi-exclamation-triangle"></i>Shortfall Requests</div>
+      <div class="nav-item" data-page="requests" onclick="Nav.go('requests')"><i class="bi bi-exclamation-triangle"></i>Transfer &amp; Shortfall</div>
       <div class="nav-item" data-page="entry" onclick="Nav.go('entry')"><i class="bi bi-keyboard"></i>Data Entry</div>
       <div class="nav-item" data-page="fabrics" onclick="Nav.go('fabrics')"><i class="bi bi-grid-3x3"></i>Fabric Details</div>
       <div class="nav-item" data-page="summary" onclick="Nav.go('summary')"><i class="bi bi-bar-chart-line"></i>Summary</div>
@@ -268,6 +268,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
               <option value="Approved">Approved</option>
               <option value="Issued">Issued</option>
               <option value="Rejected">Rejected</option>
+              <option value="Transfer Done">Transfer Done</option>
             </select>
           </div>
           <div class="d-flex gap-2">
@@ -821,6 +822,8 @@ let chartDept, chartStatus;
 const Compare = {
   HEAD: ['Transfer Date','Transfer Utilized Kg','Actual Use Kg'],
   key(r){ return String(r['Web Order #'] || '').trim().toUpperCase(); },
+  isTransfer(r){ return Utils.num(r['Issue To Transfer Kg']) > 0 && !Utils.num(r['Weight S-F']) && !Utils.num(r['PC S-F']) && !r['SF Type'] && !r['SF Reason']; },
+  status(r){ return this.isTransfer(r) ? 'Transfer Done' : (r['SF Status'] || 'Pending'); },
   // null until the order is fed in the transfer report
   of(orderNo){
     const k = String(orderNo || '').trim().toUpperCase();
@@ -836,7 +839,7 @@ const Compare = {
   sheet(head, rows){
     const at = head.indexOf('Weight S-F');
     const top = [...head.slice(0, at), this.HEAD[0], this.HEAD[1], ...head.slice(at), this.HEAD[2]];
-    return [top, ...rows.map(r => { const [d,u,a] = this.cells(r); const v = head.map(h => r[h] ?? ''); return [...v.slice(0, at), d, u, ...v.slice(at), a]; })];
+    return [top, ...rows.map(r => { const [d,u,a] = this.cells(r); const v = head.map(h => h === 'SF Status' ? this.status(r) : (r[h] ?? '')); return [...v.slice(0, at), d, u, ...v.slice(at), a]; })];
   },
   // totals strip; each order is counted once however many rows it has
   totals(pageId, rows){
@@ -859,7 +862,7 @@ const Compare = {
 const Dashboard = {
   render(){
     // transfer-only records are not shortfall requests
-    const rows = APP_DATA.requests.filter(r => !(Utils.num(r['Issue To Transfer Kg']) > 0) || Utils.num(r['Weight S-F']) || Utils.num(r['PC S-F']));
+    const rows = APP_DATA.requests.filter(r => !Compare.isTransfer(r));
     Compare.totals('page-dashboard', APP_DATA.requests);
     document.getElementById('stTotal').textContent = rows.length;
     document.getElementById('stPending').textContent = rows.filter(r => (r['SF Status']||'Pending') === 'Pending').length;
@@ -1254,18 +1257,18 @@ const Requests = {
     const statusF = document.getElementById('reqStatusFilter').value;
     const isAdmin = Auth.me && Auth.me.role === 'admin';
     let rows = APP_DATA.requests.filter(r => {
-      if (statusF && (r['SF Status'] || 'Pending') !== statusF) return false;
+      if (statusF && Compare.status(r) !== statusF) return false;
       if (!q) return true;
       return ['Token#','Customer','Fabric','Web Order #','Requested Person','SF Reason'].some(k => String(r[k]||'').toLowerCase().includes(q));
     }).sort((a,b) => String(b['Timestamp']||'').localeCompare(String(a['Timestamp']||'')));
 
     document.getElementById('reqTableBody').innerHTML = rows.map(r => {
-      const status = r['SF Status'] || 'Pending';
-      const badgeClass = { Pending:'badge-pending', Approved:'badge-approved', Issued:'badge-issued', Rejected:'badge-rejected' }[status] || 'badge-pending';
+      const status = Compare.status(r);
+      const badgeClass = { Pending:'badge-pending', Approved:'badge-approved', Issued:'badge-issued', Rejected:'badge-rejected', 'Transfer Done':'badge-approved' }[status] || 'badge-pending';
       const actions = `
         <button class="btn btn-sm btn-ghost" onclick="Requests.openModal('${r['Token#']}')" title="Edit"><i class="bi bi-pencil"></i></button>
         ${isAdmin && status === 'Pending' ? `<button class="btn btn-sm btn-ghost" style="color:var(--success)" onclick="Requests.setStatus('${r['Token#']}','Approved')" title="Approve"><i class="bi bi-check-lg"></i></button>` : ''}
-        ${isAdmin && status !== 'Rejected' ? `<button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="Requests.reject('${r['Token#']}')" title="Reject"><i class="bi bi-x-lg"></i></button>` : ''}
+        ${isAdmin && status !== 'Rejected' && status !== 'Transfer Done' ? `<button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="Requests.reject('${r['Token#']}')" title="Reject"><i class="bi bi-x-lg"></i></button>` : ''}
         ${isAdmin && status === 'Approved' ? `<button class="btn btn-sm btn-ghost" style="color:var(--info)" onclick="Requests.setStatus('${r['Token#']}','Issued')" title="Mark Issued"><i class="bi bi-box-seam"></i></button>` : ''}
         ${isAdmin ? `<button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="Requests.delete_('${r['Token#']}')" title="Delete"><i class="bi bi-trash"></i></button>` : ''}
       `;
