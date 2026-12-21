@@ -133,6 +133,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
     <nav class="sidebar-nav" id="sidebarNav">
       <div class="nav-item active" data-page="dashboard" onclick="Nav.go('dashboard')"><i class="bi bi-speedometer2"></i>Dashboard</div>
       <div class="nav-item" data-page="requests" onclick="Nav.go('requests')"><i class="bi bi-exclamation-triangle"></i>Shortfall Requests</div>
+      <div class="nav-item" data-page="fabrics" onclick="Nav.go('fabrics')"><i class="bi bi-grid-3x3"></i>Fabric Details</div>
       <div class="nav-section admin-only">Admin</div>
       <div class="nav-item admin-only" data-page="users" onclick="Nav.go('users')"><i class="bi bi-people"></i>User Management</div>
       <div class="nav-item admin-only" data-page="activitylog" onclick="Nav.go('activitylog')"><i class="bi bi-journal-text"></i>Activity Log</div>
@@ -209,6 +210,24 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
             </table>
           </div>
         </div>
+      </div>
+
+      <!-- ===== FABRIC DETAILS ===== -->
+      <div class="page" id="page-fabrics">
+        <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
+          <input class="form-control form-control-sm" style="width:240px" id="fabSearch" placeholder="Search order, customer, fabric…" oninput="Fabrics.render()">
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-sm btn-ghost" onclick="document.getElementById('fabFile').click()"><i class="bi bi-upload"></i> Upload Excel</button>
+            <input type="file" id="fabFile" accept=".xlsx,.xls" style="display:none" onchange="Fabrics.import_(this)">
+            <button class="btn btn-sm btn-ghost" onclick="Fabrics.export_()"><i class="bi bi-download"></i> Download Excel</button>
+            <button class="btn btn-sm btn-primary-dark" onclick="Fabrics.open()"><i class="bi bi-plus-lg"></i> New Order</button>
+          </div>
+        </div>
+        <div class="small text-muted mb-2" id="fabTotals"></div>
+        <div class="card p-0"><div class="table-wrapper"><table class="data-table">
+          <thead><tr><th>Posted Date</th><th>Order Type</th><th>Customer</th><th>Web Order #</th><th>Fabric</th><th>Color</th><th>Gsm</th><th>Uom</th><th>Mrp Planweight</th><th>Pcs</th><th></th></tr></thead>
+          <tbody id="fabBody"></tbody>
+        </table></div></div>
       </div>
 
       <!-- ===== USERS (admin) ===== -->
@@ -297,6 +316,26 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
   </div>
 </div>
 
+<div class="modal fade" id="fabModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Order Fabric Details</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <div class="row g-2 mb-3">
+        <div class="col-md-3"><label class="form-label">Posted Date</label><input type="date" class="form-control" id="fbDate"></div>
+        <div class="col-md-3"><label class="form-label">Order Type</label><input class="form-control" id="fbType" list="dlOrderType"></div>
+        <div class="col-md-3"><label class="form-label">Customer</label><input class="form-control" id="fbCustomer"></div>
+        <div class="col-md-3"><label class="form-label">Web Order #</label><input class="form-control" id="fbOrder"></div>
+      </div>
+      <div class="table-wrapper"><table class="data-table w-100">
+        <thead><tr><th>Fabric</th><th>Color</th><th>Gsm</th><th>Uom</th><th>Mrp Planweight</th><th>Pcs</th><th></th></tr></thead>
+        <tbody id="fbLines"></tbody>
+      </table></div>
+      <button class="btn btn-sm btn-ghost mt-2" onclick="Fabrics.addLine()"><i class="bi bi-plus-lg"></i> Add fabric line</button>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary-dark" id="fbSave" onclick="Fabrics.save()">Save Order</button></div>
+  </div></div>
+</div>
+
 <!-- ============ USER MODAL ============ -->
 <div class="modal fade" id="userModal" tabindex="-1">
   <div class="modal-dialog"><div class="modal-content">
@@ -360,7 +399,7 @@ const Utils = {
 };
 
 // ---------- App data ----------
-const APP_DATA = { requests: [] };
+const APP_DATA = { requests: [], fabrics: [] };
 
 // ---------- Network helper: turns a raw fetch into JSON, with a clear error if the
 // backend ever answers with an HTML/error page instead of JSON (wrong deployment URL,
@@ -410,6 +449,7 @@ const SheetSync = {
     try {
       const r = await this.call('load');
       APP_DATA.requests = r.requests || [];
+      APP_DATA.fabrics = r.fabrics || [];
       this.on = true; this.status('ok');
     } catch (err) { this.status('error', '⚠ ' + err.message); }
   },
@@ -421,7 +461,7 @@ const SheetSync = {
       return r;
     } catch (err) { this.status('error', '⚠ ' + err.message); Utils.toast(err.message, 'err'); throw err; }
   },
-  retry(){ this.load().then(() => { Requests.render(); Dashboard.render(); }); }
+  retry(){ this.load().then(() => { Requests.render(); Dashboard.render(); Fabrics.render(); }); }
 };
 
 // ---------- Auth ----------
@@ -458,7 +498,7 @@ const Auth = {
     document.getElementById('sidebarUserName').textContent = me.name;
     document.getElementById('sidebarUserRole').textContent = me.role === 'admin' ? 'Administrator' : 'User';
     document.querySelectorAll('.admin-only').forEach(el => el.style.display = me.role === 'admin' ? '' : 'none');
-    SheetSync.load().then(() => { Requests.render(); Dashboard.render(); });
+    SheetSync.load().then(() => { Requests.render(); Dashboard.render(); Fabrics.render(); });
   },
   logout(){
     sessionStorage.removeItem('sfToken'); sessionStorage.removeItem('sfMe');
@@ -484,6 +524,7 @@ const Nav = {
     if (page === 'dashboard') Dashboard.render();
     if (page === 'requests') Requests.render();
     if (page === 'users') Users.render();
+    if (page === 'fabrics') Fabrics.render();
     document.getElementById('sidebar').classList.remove('open');
   }
 };
@@ -625,6 +666,135 @@ const Requests = {
   }
 };
 
+// ---------- Fabric details (order wise) ----------
+// Excel date -> yyyy-MM-dd without timezone shift
+function isoDate(v){
+  if (!(v instanceof Date)) return String(v ?? '').trim();
+  const d = new Date(v.getTime() + 12*3600000);
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+const Fabrics = {
+  HEAD: ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight','Pcs'],
+  LINE: ['Fabric','Color','Gsm','Uom','Mrp Planweight','Pcs'],
+  editing: [],
+  key(r){ return ['Web Order #','Fabric','Color','Gsm'].map(k => String(r[k] ?? '').trim().toUpperCase()).join('|'); },
+  orderRows(no){ const n = String(no).trim().toUpperCase(); return APP_DATA.fabrics.filter(r => String(r['Web Order #']).trim().toUpperCase() === n); },
+  render(){
+    const q = document.getElementById('fabSearch').value.toLowerCase();
+    const groups = new Map();
+    APP_DATA.fabrics.forEach(r => {
+      if (q && !['Web Order #','Customer','Fabric','Color'].some(k => String(r[k]||'').toLowerCase().includes(q))) return;
+      const no = String(r['Web Order #']);
+      if (!groups.has(no)) groups.set(no, []);
+      groups.get(no).push(r);
+    });
+    let kg = 0, pcs = 0, lines = 0, html = '';
+    [...groups].sort((a,b) => String(b[1][0]['Posted Date']).localeCompare(String(a[1][0]['Posted Date']))).forEach(([no, rows]) => {
+      let w = 0, p = 0;
+      rows.forEach((r, i) => {
+        w += Utils.num(r['Mrp Planweight']); p += Utils.num(r['Pcs']); lines++;
+        html += '<tr>' + this.HEAD.map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('') +
+          `<td>${i ? '' : `<button class="btn btn-sm btn-ghost" title="Edit order" data-order="${Utils.escapeHtml(no)}" onclick="Fabrics.open(this.dataset.order)"><i class="bi bi-pencil"></i></button>`}</td></tr>`;
+      });
+      kg += w; pcs += p;
+      if (rows.length > 1) html += `<tr class="fw-semibold"><td colspan="8" class="text-end">${Utils.escapeHtml(no)} total</td><td>${w.toFixed(3)}</td><td>${p}</td><td></td></tr>`;
+    });
+    document.getElementById('fabBody').innerHTML = html || '<tr><td colspan="11" class="text-center text-muted py-4">No orders yet. Upload an Excel file or add a new order.</td></tr>';
+    document.getElementById('fabTotals').textContent = `${groups.size} orders · ${lines} lines · Plan weight ${kg.toFixed(3)} · ${pcs} pcs`;
+  },
+  open(no){
+    this.editing = no === undefined ? [] : this.orderRows(no);
+    const f = this.editing[0] || {};
+    [['fbDate','Posted Date',Utils.todayISO()],['fbType','Order Type','Sublimation'],['fbCustomer','Customer',''],['fbOrder','Web Order #','']]
+      .forEach(([id,k,def]) => document.getElementById(id).value = f[k] ?? def);
+    document.getElementById('fbLines').innerHTML = '';
+    (this.editing.length ? this.editing : [{}]).forEach(r => this.addLine(r));
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('fabModal')).show();
+  },
+  addLine(r = {}){
+    const tr = document.createElement('tr');
+    tr.dataset.id = r['ID'] || '';
+    const canRemove = !r['ID'] || Auth.me.role === 'admin';
+    tr.innerHTML = this.LINE.map(k => `<td><input class="form-control form-control-sm" data-k="${k}" ${['Gsm','Mrp Planweight','Pcs'].includes(k) ? 'type="number" step="any" min="0"' : ''} value="${Utils.escapeHtml(r[k] ?? (k === 'Uom' ? 'KG' : ''))}" style="min-width:${k === 'Fabric' ? 220 : 90}px"></td>`).join('') +
+      `<td>${canRemove ? '<button class="btn btn-sm btn-ghost" onclick="this.closest(\'tr\').remove()"><i class="bi bi-x-lg"></i></button>' : ''}</td>`;
+    document.getElementById('fbLines').appendChild(tr);
+  },
+  async send(rows, removeIds){
+    const res = await SheetSync.save('saveFabrics', { rows, removeIds });
+    APP_DATA.fabrics = res.fabrics || [];
+    this.render();
+  },
+  async save(){
+    const g = id => document.getElementById(id).value.trim();
+    const head = { 'Posted Date': g('fbDate'), 'Order Type': g('fbType'), 'Customer': g('fbCustomer'), 'Web Order #': g('fbOrder') };
+    if (!head['Customer'] || !head['Web Order #']) return Utils.toast('Customer and Web Order # are required', 'err');
+    const isNew = !this.editing.length;
+    const other = this.orderRows(head['Web Order #']).some(r => !this.editing.includes(r));
+    if (other) return Utils.toast('This order already exists. Edit it from the list', 'err');
+    const rows = [...document.querySelectorAll('#fbLines tr')].map(tr => {
+      const o = { ID: tr.dataset.id, ...head };
+      tr.querySelectorAll('input').forEach(i => o[i.dataset.k] = i.value.trim());
+      return o;
+    }).filter(o => o['Fabric']);
+    if (!rows.length) return Utils.toast('Add at least one fabric line', 'err');
+    if (new Set(rows.map(r => this.key(r))).size < rows.length) return Utils.toast('Same fabric, color and GSM is entered twice', 'err');
+    const kept = new Set(rows.map(r => r.ID));
+    const removeIds = isNew ? [] : this.editing.map(r => r['ID']).filter(id => !kept.has(id));
+    const btn = document.getElementById('fbSave'); btn.disabled = true;
+    try {
+      await this.send(rows, removeIds);
+      bootstrap.Modal.getInstance(document.getElementById('fabModal')).hide();
+      Utils.toast('Order saved', 'ok');
+    } catch (e) {} finally { btn.disabled = false; }
+  },
+  // Excel rows -> app rows; repeated lines in one file are added together
+  parse(sheetRows){
+    const norm = s => String(s).replace(/\s+/g,' ').trim().toLowerCase();
+    const map = new Map();
+    let skipped = 0;
+    sheetRows.forEach(row => {
+      const cells = {};
+      Object.keys(row).forEach(k => cells[norm(k)] = row[k]);
+      const o = {};
+      this.HEAD.forEach(h => o[h] = cells[norm(h)] ?? '');
+      o['Posted Date'] = isoDate(o['Posted Date']);
+      ['Order Type','Customer','Web Order #','Fabric','Color','Uom'].forEach(h => o[h] = String(o[h]).trim());
+      if (!o['Web Order #'] || !o['Fabric']) { skipped++; return; }
+      const k = this.key(o), seen = map.get(k);
+      if (seen) ['Mrp Planweight','Pcs'].forEach(h => seen[h] = +(Utils.num(seen[h]) + Utils.num(o[h])).toFixed(3));
+      else map.set(k, o);
+    });
+    return { rows: [...map.values()], skipped, merged: sheetRows.length - skipped - map.size };
+  },
+  async import_(input){
+    const file = input.files[0];
+    if (!file) return;
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type:'array', cellDates:true });
+      const out = this.parse(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'' }));
+      if (!out.rows.length) return Utils.toast('No rows with Web Order # and Fabric found', 'err');
+      // same order + fabric + color + gsm updates the old line instead of adding a copy
+      const ids = new Map(APP_DATA.fabrics.map(r => [this.key(r), r['ID']]));
+      out.rows.forEach(r => r.ID = ids.get(this.key(r)) || '');
+      await this.send(out.rows, []);
+      Utils.toast(`${out.rows.length} lines uploaded` + (out.merged ? `, ${out.merged} repeated rows added together` : '') + (out.skipped ? `, ${out.skipped} skipped` : ''), 'ok');
+    } catch (e) { Utils.toast(e.message, 'err'); }
+    finally { input.value = ''; }
+  },
+  export_(){
+    const data = APP_DATA.fabrics.map(r => this.HEAD.map(h => {
+      if (h === 'Posted Date' && /^\d{4}-\d\d-\d\d$/.test(r[h])) return { t:'n', v: Date.parse(r[h]) / 86400000 + 25569, z:'yyyy-mm-dd' };
+      if (['Gsm','Mrp Planweight','Pcs'].includes(h) && r[h] !== '') return Utils.num(r[h]);
+      return r[h] ?? '';
+    }));
+    const ws = XLSX.utils.aoa_to_sheet([this.HEAD, ...data]);
+    ws['!cols'] = [12,14,26,16,30,14,7,6,16,8].map(wch => ({ wch }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'fabrics');
+    XLSX.writeFile(wb, 'Fabric_details-' + Utils.todayISO() + '.xlsx');
+  }
+};
+
 // ---------- Excel import / export ----------
 const ExcelIO = {
   // Maps the Fabrics.xlsx column headers to this app's field names
@@ -647,7 +817,7 @@ const ExcelIO = {
       const o = {};
       Object.keys(row).forEach(k => {
         const target = ExcelIO.COLMAP[k] || ExcelIO.COLMAP[k.trim()];
-        if (target) o[target] = row[k] instanceof Date ? row[k].toISOString().slice(0,10) : row[k];
+        if (target) o[target] = row[k] instanceof Date ? isoDate(row[k]) : row[k];
       });
       o['SF Status'] = o['SF Status'] || 'Pending';
       return o;
