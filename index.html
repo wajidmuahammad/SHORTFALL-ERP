@@ -841,9 +841,17 @@ const Compare = {
     const top = [...head.slice(0, at), this.HEAD[0], this.HEAD[1], ...head.slice(at), this.HEAD[2]];
     return [top, ...rows.map(r => { const [d,u,a] = this.cells(r); const v = head.map(h => h === 'SF Status' ? this.status(r) : (r[h] ?? '')); return [...v.slice(0, at), d, u, ...v.slice(at), a]; })];
   },
+  analysis(list){
+    const e = Utils.escapeHtml, count = {};
+    APP_DATA.requests.filter(r => this.isTransfer(r)).forEach(r => count[this.key(r)] = (count[this.key(r)] || 0) + 1);
+    const dup = Object.keys(count).filter(k => count[k] > 1);
+    const body = [...list].sort((a,b) => b.sf - a.sf).map(c => `<tr><td>${e(c.order)}</td><td>${e(c.date)}</td><td>${c.used}</td><td>${c.sf}</td><td>${c.actual}</td><td>${c.used ? (c.sf / c.used * 100).toFixed(1) + '%' : '-'}</td></tr>`).join('');
+    return (dup.length ? `<div class="alert alert-warning mt-3 mb-0">Duplicate transfer records (counted once): ${e(dup.join(', '))}</div>` : '') +
+      (body ? `<div class="table-wrapper mt-3" style="max-height:320px"><table class="data-table w-100"><thead><tr><th>Order</th><th>Transfer Date</th><th>Transfer Utilized</th><th>Shortfall</th><th>Actual Use</th><th>Shortfall %</th></tr></thead><tbody>${body}</tbody></table></div>` : '');
+  },
   // totals strip; each order is counted once however many rows it has
   totals(pageId, rows){
-    const list = [...new Set(rows.map(r => this.key(r)))].map(k => this.of(k)).filter(Boolean);
+    const list = [...new Set(rows.map(r => this.key(r)))].map(k => { const c = this.of(k); return c && { order: k, ...c }; }).filter(Boolean);
     const sum = f => list.reduce((s,c) => s + c[f], 0).toFixed(2);
     let box = document.getElementById(pageId + '-compare');
     if (!box) {
@@ -855,7 +863,7 @@ const Compare = {
     box.innerHTML = `<h6 class="mb-3">Transferred orders (${list.length}): transfer vs actual use</h6><div class="row text-center">
       <div class="col-4"><div class="small text-muted">Transfer Utilized (kg)</div><div class="fs-4 fw-bold">${sum('used')}</div></div>
       <div class="col-4"><div class="small text-muted">Shortfall (kg)</div><div class="fs-4 fw-bold">${sum('sf')}</div></div>
-      <div class="col-4"><div class="small text-muted">Actual Use (kg)</div><div class="fs-4 fw-bold">${sum('actual')}</div></div></div>`;
+      <div class="col-4"><div class="small text-muted">Actual Use (kg)</div><div class="fs-4 fw-bold">${sum('actual')}</div></div></div>` + this.analysis(list);
   }
 };
 
@@ -920,7 +928,7 @@ const Summary = {
   render(){
     if (!this.el('sumFrom').value || !this.el('sumTo').value) return this.quick('today');
     const rows = this.filtered();
-    Compare.totals('page-summary', rows);
+    Compare.totals('page-summary', rows.concat(APP_DATA.requests.filter(r => r['Issue Date'] && String(r['Issue Date']) >= this.el('sumFrom').value && String(r['Issue Date']) <= this.el('sumTo').value)));
     this.el('smTotal').textContent = rows.length;
     this.el('smPcs').textContent = rows.reduce((s,r) => s + Utils.num(r['PC S-F']), 0);
     this.el('smWeight').textContent = rows.reduce((s,r) => s + Utils.num(r['Weight S-F']), 0).toFixed(2);
@@ -1137,14 +1145,18 @@ const TransferQuick = {
   preview(){
     const pairs = this.parsePaste(this.el('trqPaste').value);
     const e = Utils.escapeHtml;
+    const seen = new Set();
     this.rows = pairs.map(({ date, rawDate, orderNo: typed }) => {
       const orderNo = typed ? this.findOrder(typed) : '';
       const info = orderNo ? this.lookup(orderNo) : null;
-      return { date, rawDate, orderNo, info, ok: !!(date && orderNo && info) };
+      const k = orderNo.toUpperCase();
+      const dup = !!k && (!!Compare.of(k) || seen.has(k));
+      seen.add(k);
+      return { date, rawDate, orderNo, info, dup, ok: !!(date && orderNo && info && !dup) };
     });
     this.el('trqBody').innerHTML = this.rows.map(r => {
       if (!r.ok) {
-        const why = !r.orderNo ? 'Missing order no' : !r.date ? 'Unrecognised date: ' + e(r.rawDate) : 'Order not found in Fabric Details';
+        const why = !r.orderNo ? 'Missing order no' : !r.date ? 'Unrecognised date: ' + e(r.rawDate) : r.dup ? 'Duplicate: this order is already transferred or repeated' : 'Order not found in Fabric Details';
         return `<tr class="text-danger"><td>${e(r.rawDate)}</td><td>${e(r.orderNo)}</td><td colspan="7"><i class="bi bi-exclamation-triangle"></i> ${why}</td></tr>`;
       }
       const i = r.info;
@@ -1308,7 +1320,9 @@ const Fabrics = {
   HEAD: ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight','Pcs'],
   LINE: ['Fabric','Color','Gsm','Uom','Mrp Planweight'],
   editing: [],
-  key(r){ return ['Web Order #','Fabric','Color','Gsm'].map(k => String(r[k] ?? '').trim().toUpperCase()).join('|'); },
+  // same order + fabric + color + gsm = same line, whatever the spacing or case
+  key(r){ return [this.flat(r['Web Order #']), ...['Fabric','Color','Gsm'].map(k => String(r[k] ?? '').replace(/\s+/g,' ').trim().toUpperCase())].join('|'); },
+  flat(no){ return String(no).toUpperCase().replace(/[^A-Z0-9]/g, ''); },
   orderRows(no){ const n = String(no).trim().toUpperCase(); return APP_DATA.fabrics.filter(r => String(r['Web Order #']).trim().toUpperCase() === n); },
   render(){
     const q = document.getElementById('fabSearch').value.toLowerCase();
@@ -1350,8 +1364,8 @@ const Fabrics = {
       `<td>${canRemove ? '<button class="btn btn-sm btn-ghost" onclick="this.closest(\'tr\').remove()"><i class="bi bi-x-lg"></i></button>' : ''}</td>`;
     document.getElementById('fbLines').appendChild(tr);
   },
-  async send(rows, removeIds){
-    const res = await SheetSync.save('saveFabrics', { rows, removeIds });
+  async send(rows, removeIds, isNew){
+    const res = await SheetSync.save('saveFabrics', { rows, removeIds, isNew });
     APP_DATA.fabrics = res.fabrics || [];
     this.render();
   },
@@ -1360,8 +1374,6 @@ const Fabrics = {
     const head = { 'Posted Date': g('fbDate'), 'Order Type': g('fbType'), 'Customer': g('fbCustomer'), 'Web Order #': g('fbOrder'), 'Pcs': g('fbPcs') };
     if (!head['Customer'] || !head['Web Order #']) return Utils.toast('Customer and Web Order # are required', 'err');
     const isNew = !this.editing.length;
-    const other = this.orderRows(head['Web Order #']).some(r => !this.editing.includes(r));
-    if (other) return Utils.toast('This order already exists. Edit it from the list', 'err');
     const rows = [...document.querySelectorAll('#fbLines tr')].map(tr => {
       const o = { ID: tr.dataset.id, ...head };
       tr.querySelectorAll('input').forEach(i => o[i.dataset.k] = i.value.trim());
@@ -1369,11 +1381,14 @@ const Fabrics = {
     }).filter(o => o['Fabric']);
     if (!rows.length) return Utils.toast('Add at least one fabric line', 'err');
     if (new Set(rows.map(r => this.key(r))).size < rows.length) return Utils.toast('Same fabric, color and GSM is entered twice', 'err');
+    const have = new Set(APP_DATA.fabrics.filter(r => !this.editing.includes(r)).map(r => this.key(r)));
+    const again = rows.find(r => have.has(this.key(r)));
+    if (again) return Utils.toast('Already saved for this order: ' + again['Fabric'], 'err');
     const kept = new Set(rows.map(r => r.ID));
     const removeIds = isNew ? [] : this.editing.map(r => r['ID']).filter(id => !kept.has(id));
     const btn = document.getElementById('fbSave'); btn.disabled = true;
     try {
-      await this.send(rows, removeIds);
+      await this.send(rows, removeIds, isNew);
       bootstrap.Modal.getInstance(document.getElementById('fabModal')).hide();
       Utils.toast('Order saved', 'ok');
     } catch (e) {} finally { btn.disabled = false; }
@@ -1381,7 +1396,7 @@ const Fabrics = {
   // Excel rows -> app rows; repeated lines in one file are added together
   parse(sheetRows){
     const norm = s => String(s).replace(/\s+/g,' ').trim().toLowerCase();
-    const map = new Map();
+    const map = new Map(), lines = new Set();
     let skipped = 0;
     sheetRows.forEach(row => {
       const cells = {};
@@ -1391,6 +1406,9 @@ const Fabrics = {
       o['Posted Date'] = isoDate(o['Posted Date']);
       ['Order Type','Customer','Web Order #','Fabric','Color','Uom'].forEach(h => o[h] = String(o[h]).trim());
       if (!o['Web Order #'] || !o['Fabric']) { skipped++; return; }
+      const line = JSON.stringify(o);
+      if (lines.has(line)) return; // exact copy of a row: count once
+      lines.add(line);
       const k = this.key(o), seen = map.get(k);
       if (seen) {
         seen['Mrp Planweight'] = +(Utils.num(seen['Mrp Planweight']) + Utils.num(o['Mrp Planweight'])).toFixed(3);
@@ -1407,11 +1425,13 @@ const Fabrics = {
       const wb = XLSX.read(await file.arrayBuffer(), { type:'array', cellDates:true });
       const out = this.parse(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'' }));
       if (!out.rows.length) return Utils.toast('No rows with Web Order # and Fabric found', 'err');
-      // same order + fabric + color + gsm updates the old line instead of adding a copy
-      const ids = new Map(APP_DATA.fabrics.map(r => [this.key(r), r['ID']]));
-      out.rows.forEach(r => r.ID = ids.get(this.key(r)) || '');
-      await this.send(out.rows, []);
-      Utils.toast(`${out.rows.length} lines uploaded` + (out.merged ? `, ${out.merged} repeated rows added together` : '') + (out.skipped ? `, ${out.skipped} skipped` : ''), 'ok');
+      // new fabrics of an existing order are added; lines already saved are skipped
+      const have = new Set(APP_DATA.fabrics.map(r => this.key(r)));
+      const fresh = out.rows.filter(r => !have.has(this.key(r)));
+      const dups = out.rows.length - fresh.length;
+      if (!fresh.length) return Utils.toast('All lines in this file are already saved', 'err');
+      await this.send(fresh, []);
+      Utils.toast(`${fresh.length} lines uploaded` + (dups ? `, ${dups} already saved line(s) skipped` : '') + (out.skipped ? `, ${out.skipped} rows skipped` : ''), 'ok');
     } catch (e) { Utils.toast(e.message, 'err'); }
     finally { input.value = ''; }
   },
