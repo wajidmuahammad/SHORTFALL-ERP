@@ -217,7 +217,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
             <table class="data-table">
               <thead><tr>
                 <th>Token#</th><th>Posted Date</th><th>Order Type</th><th>Customer</th><th>Web Order #</th><th>Fabric</th>
-                <th>Color</th><th>Gsm</th><th>Weight S-F</th><th>PC S-F</th><th>SF Type</th><th>Dept S-F</th>
+                <th>Color</th><th>Gsm</th><th>Weight S-F</th><th>PC S-F</th><th>SF Type</th><th>Reason</th><th>Dept S-F</th>
                 <th>Requested Person</th><th>Status</th><th>Actions</th>
               </tr></thead>
               <tbody id="reqTableBody"></tbody>
@@ -237,6 +237,8 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           <div class="card mb-3">
             <div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div id="eInfo"></div>
               <select class="form-select w-auto" id="eScale" onchange="Entry.sizeBoxes()"><option value="letters">XS – 5XL</option><option value="numbers">28 – 52</option></select></div>
+            <label class="form-label fw-semibold">Token # (shortfall slip wala)</label><input class="form-control form-control-lg mb-3" id="eToken" autocomplete="off" placeholder="Token no. likhein">
+            <label class="form-label fw-semibold text-danger">Shortfall Reason *</label><input class="form-control form-control-lg mb-3" id="eReason" list="dlReason" autocomplete="off" placeholder="Reason chunein ya likhein">
             <label class="form-label fw-semibold"><span class="step">2</span>Sizes ki qty</label>
             <div class="d-flex flex-wrap gap-2" id="eSizes" oninput="Entry.total(event)"></div>
             <div class="row g-2 mt-1">
@@ -343,7 +345,8 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           <div class="col-md-4"><label class="form-label">SF Status</label>
             <select class="form-select" id="rfSFStatus"><option>Pending</option><option>Approved</option><option>Issued</option><option>Rejected</option></select></div>
 
-          <div class="col-md-6"><label class="form-label">Rejection Reason</label><input class="form-control" id="rfRejReason"></div>
+          <div class="col-md-6"><label class="form-label">Shortfall Reason</label><input class="form-control" id="rfReason" list="dlReason"></div>
+        <div class="col-md-6"><label class="form-label">Rejection Reason</label><input class="form-control" id="rfRejReason"></div>
           <div class="col-md-6"><label class="form-label">Remarks</label><input class="form-control" id="rfRemarks"></div>
         </div>
       </div>
@@ -376,6 +379,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
   </div></div>
 </div>
 
+<datalist id="dlReason"><option value="Printing Defect"><option value="Color / Shade Issue"><option value="Transfer / Press Defect"><option value="Cutting Mistake"><option value="Stitching Defect"><option value="Fabric Defect"><option value="Size / Measurement Issue"><option value="Pieces Missing"></datalist>
 <!-- ============ USER MODAL ============ -->
 <div class="modal fade" id="userModal" tabindex="-1">
   <div class="modal-dialog"><div class="modal-content">
@@ -611,7 +615,7 @@ const Requests = {
     set('rfIssueTransfer','Issue To Transfer Kg'); set('rfWeightSF','Weight S-F');
     set('rfDateSF','Date S-F', Utils.todayISO()); set('rfSizeSF','Size S-F'); set('rfPcSF','PC S-F');
     set('rfSFType','SF Type'); set('rfReqPerson','Requested Person'); set('rfDeptSF','Department S-F');
-    set('rfSFStatus','SF Status','Pending'); set('rfRejReason','Rejection Reason'); set('rfRemarks','Remarks');
+    set('rfSFStatus','SF Status','Pending'); set('rfRejReason','Rejection Reason'); set('rfRemarks','Remarks'); set('rfReason','SF Reason');
     Utils.fillDatalist('dlFabric','fabricNames'); Utils.fillDatalist('dlPerson','reqPersons');
     new bootstrap.Modal(document.getElementById('requestModal')).show();
   },
@@ -624,7 +628,7 @@ const Requests = {
       'Issue Date': g('rfIssueDate'), 'Issue To Transfer Kg': g('rfIssueTransfer'), 'Weight S-F': g('rfWeightSF'),
       'Date S-F': g('rfDateSF'), 'Size S-F': g('rfSizeSF'), 'PC S-F': g('rfPcSF'), 'SF Type': g('rfSFType'),
       'Requested Person': g('rfReqPerson'), 'Department S-F': g('rfDeptSF'), 'SF Status': g('rfSFStatus'),
-      'Rejection Reason': g('rfRejReason'), 'Remarks': g('rfRemarks')
+      'Rejection Reason': g('rfRejReason'), 'Remarks': g('rfRemarks'), 'SF Reason': g('rfReason')
     };
     if (!data['Customer'] || !data['Fabric']) { Utils.toast('Customer and Fabric are required', 'err'); return; }
     try {
@@ -673,7 +677,7 @@ const Requests = {
     let rows = APP_DATA.requests.filter(r => {
       if (statusF && (r['SF Status'] || 'Pending') !== statusF) return false;
       if (!q) return true;
-      return ['Token#','Customer','Fabric','Web Order #','Requested Person'].some(k => String(r[k]||'').toLowerCase().includes(q));
+      return ['Token#','Customer','Fabric','Web Order #','Requested Person','SF Reason'].some(k => String(r[k]||'').toLowerCase().includes(q));
     }).sort((a,b) => String(b['Timestamp']||'').localeCompare(String(a['Timestamp']||'')));
 
     document.getElementById('reqTableBody').innerHTML = rows.map(r => {
@@ -698,6 +702,7 @@ const Requests = {
         <td>${Utils.escapeHtml(r['Weight S-F'])}</td>
         <td>${Utils.escapeHtml(r['PC S-F'])}</td>
         <td>${Utils.escapeHtml(r['SF Type'])}</td>
+        <td>${Utils.escapeHtml(r['SF Reason'])}</td>
         <td>${Utils.escapeHtml(r['Department S-F'])}</td>
         <td>${Utils.escapeHtml(r['Requested Person'])}</td>
         <td><span class="badge-status ${badgeClass}">${status}</span></td>
@@ -874,6 +879,8 @@ const Entry = {
     this.el('eForm').style.display = '';
     this.sizeBoxes();
     this.summary();
+    this.el('eToken').value = this.el('eReason').value = '';
+    this.el('eToken').focus();
   },
   // typing a weight selects the fabric; unticking clears its weight
   tick(e){
@@ -946,10 +953,17 @@ const Entry = {
     const noWt = picked.find(x => !(Utils.num(x.wt) > 0));
     if (noWt) return Utils.toast('Enter weight for ' + noWt.f['Fabric'], 'err');
     const g = id => this.el(id).value.trim();
+    const token = g('eToken').toUpperCase();
+    if (!token) return Utils.toast('Enter Token #', 'err');
+    if (token.startsWith('SF-')) return Utils.toast('SF- tokens are used by the system. Enter the slip number', 'err');
+    if (APP_DATA.requests.some(r => { const t = String(r['Token#']).toUpperCase(); return t === token || t.startsWith(token + '-'); }))
+      return Utils.toast('Token ' + token + ' is already used', 'err');
+    const reason = g('eReason');
+    if (!reason) return Utils.toast('Enter shortfall reason', 'err');
     const sizes = this.list().map(x => x.join('=')).join(', ') || other;
     // qty and sizes go on the first fabric line only, so totals are not doubled
     const data = picked.map((x, i) => {
-      const row = { 'Token#':'', 'Order Qty': i ? '' : x.f['Pcs'], 'PC S-F': i ? '' : pcs, 'Size S-F': i ? '' : sizes,
+      const row = { 'Token#': i ? token + '-' + (i + 1) : token, _new: true, 'SF Reason': reason, 'Order Qty': i ? '' : x.f['Pcs'], 'PC S-F': i ? '' : pcs, 'Size S-F': i ? '' : sizes,
         'Weight S-F': x.wt, 'Remarks': x.rem, 'Order Status':'Pending', 'SF Status':'Pending',
         'Date S-F': g('eDate'), 'SF Type': g('eType'), 'Department S-F': g('eDept'), 'Requested Person': g('ePerson') };
       ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight'].forEach(k => row[k] = x.f[k]);
@@ -960,7 +974,7 @@ const Entry = {
       const res = await SheetSync.save('saveRequests', data);
       APP_DATA.requests.push(...(res.requests || data));
       Utils.rememberList('reqPersons', g('ePerson'));
-      this.saved.unshift(`${this.no} · ${pcs} pcs · ${sizes} · ${picked.map(x => `${x.f['Fabric']} (${x.wt})`).join(', ')}`);
+      this.saved.unshift(`Token ${token} · ${reason} · ${this.no} · ${pcs} pcs · ${sizes} · ${picked.map(x => `${x.f['Fabric']} (${x.wt})`).join(', ')}`);
       this.el('eCount').textContent = `Is session mein ${this.saved.length} orders save huay`;
       this.el('eLog').innerHTML = this.saved.slice(0, 10).map(s => `<div>✔ ${Utils.escapeHtml(s)}</div>`).join('');
       Utils.toast('Saved', 'ok');
@@ -1012,7 +1026,7 @@ const ExcelIO = {
   export_(){
     const head = ['Token#','Posted Date','Order Type','Customer','Web Order #','PO','Fabric','Color','Gsm','Uom',
       'Mrp Planweight','Order Qty','Order Status','Issue Date','Issue To Transfer Kg','Weight S-F','Date S-F',
-      'Size S-F','PC S-F','SF Type','Requested Person','Department S-F','SF Status','Rejection Reason','Remarks'];
+      'Size S-F','PC S-F','SF Type','Requested Person','Department S-F','SF Status','Rejection Reason','Remarks','SF Reason'];
     const data = APP_DATA.requests.map(r => head.map(h => r[h] ?? ''));
     const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
     const wb = XLSX.utils.book_new();
