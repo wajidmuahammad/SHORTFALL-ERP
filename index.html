@@ -282,8 +282,8 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
             <table class="data-table">
               <thead><tr>
                 <th>Token#</th><th>Posted Date</th><th>Order Type</th><th>Customer</th><th>Web Order #</th><th>Fabric</th>
-                <th>Color</th><th>Gsm</th><th>Weight S-F</th><th>PC S-F</th><th>SF Type</th><th>Reason</th><th>Dept S-F</th>
-                <th>Requested Person</th><th>Status</th><th>Actions</th>
+                <th>Color</th><th>Gsm</th><th>Transfer Date</th><th>Transfer Utilized</th><th>Weight S-F</th><th>PC S-F</th><th>SF Type</th><th>Reason</th><th>Dept S-F</th>
+                <th>Requested Person</th><th>Status</th><th>Actual Use</th><th>Actions</th>
               </tr></thead>
               <tbody id="reqTableBody"></tbody>
             </table>
@@ -427,8 +427,8 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         <div class="card p-0"><div class="table-wrapper">
           <table class="data-table">
             <thead><tr>
-              <th>Token#</th><th>Date S-F</th><th>Customer</th><th>Web Order #</th><th>Fabric</th><th>Weight S-F</th>
-              <th>PC S-F</th><th>SF Type</th><th>Reason</th><th>Dept S-F</th><th>Status</th>
+              <th>Token#</th><th>Date S-F</th><th>Customer</th><th>Web Order #</th><th>Fabric</th><th>Transfer Date</th><th>Transfer Utilized</th><th>Weight S-F</th>
+              <th>PC S-F</th><th>SF Type</th><th>Reason</th><th>Dept S-F</th><th>Status</th><th>Actual Use</th>
             </tr></thead>
             <tbody id="sumTableBody"></tbody>
           </table>
@@ -817,9 +817,50 @@ const Nav = {
 
 // ---------- Dashboard ----------
 let chartDept, chartStatus;
+// ---------- Order comparison: transfer (plan) vs shortfall vs actual use ----------
+const Compare = {
+  HEAD: ['Transfer Date','Transfer Utilized Kg','Actual Use Kg'],
+  key(r){ return String(r['Web Order #'] || '').trim().toUpperCase(); },
+  // null until the order is fed in the transfer report
+  of(orderNo){
+    const k = String(orderNo || '').trim().toUpperCase();
+    const t = k ? APP_DATA.requests.filter(r => this.key(r) === k && r['Issue Date'] && Utils.num(r['Issue To Transfer Kg']) > 0) : [];
+    if (!t.length) return null;
+    const info = TransferQuick.lookup(k);
+    const used = info ? info.planWeight : Math.max(...t.map(r => Utils.num(r['Mrp Planweight'])));
+    const sf = APP_DATA.requests.filter(r => this.key(r) === k && r['SF Status'] !== 'Rejected').reduce((s,r) => s + Utils.num(r['Weight S-F']), 0);
+    return { date: t.map(r => String(r['Issue Date'])).sort().pop(), used: +used.toFixed(3), sf: +sf.toFixed(3), actual: +(used + sf).toFixed(3) };
+  },
+  cells(r){ const c = this.of(r['Web Order #']); return c ? [c.date, c.used, c.actual] : ['', '', '']; },
+  // export columns: date + utilized before Weight S-F, actual use last
+  sheet(head, rows){
+    const at = head.indexOf('Weight S-F');
+    const top = [...head.slice(0, at), this.HEAD[0], this.HEAD[1], ...head.slice(at), this.HEAD[2]];
+    return [top, ...rows.map(r => { const [d,u,a] = this.cells(r); const v = head.map(h => r[h] ?? ''); return [...v.slice(0, at), d, u, ...v.slice(at), a]; })];
+  },
+  // totals strip; each order is counted once however many rows it has
+  totals(pageId, rows){
+    const list = [...new Set(rows.map(r => this.key(r)))].map(k => this.of(k)).filter(Boolean);
+    const sum = f => list.reduce((s,c) => s + c[f], 0).toFixed(2);
+    let box = document.getElementById(pageId + '-compare');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = pageId + '-compare'; box.className = 'card mb-3';
+      const page = document.getElementById(pageId);
+      page.insertBefore(box, page.querySelector('.row'));
+    }
+    box.innerHTML = `<h6 class="mb-3">Transferred orders (${list.length}): transfer vs actual use</h6><div class="row text-center">
+      <div class="col-4"><div class="small text-muted">Transfer Utilized (kg)</div><div class="fs-4 fw-bold">${sum('used')}</div></div>
+      <div class="col-4"><div class="small text-muted">Shortfall (kg)</div><div class="fs-4 fw-bold">${sum('sf')}</div></div>
+      <div class="col-4"><div class="small text-muted">Actual Use (kg)</div><div class="fs-4 fw-bold">${sum('actual')}</div></div></div>`;
+  }
+};
+
 const Dashboard = {
   render(){
-    const rows = APP_DATA.requests;
+    // transfer-only records are not shortfall requests
+    const rows = APP_DATA.requests.filter(r => !(Utils.num(r['Issue To Transfer Kg']) > 0) || Utils.num(r['Weight S-F']) || Utils.num(r['PC S-F']));
+    Compare.totals('page-dashboard', APP_DATA.requests);
     document.getElementById('stTotal').textContent = rows.length;
     document.getElementById('stPending').textContent = rows.filter(r => (r['SF Status']||'Pending') === 'Pending').length;
     document.getElementById('stApproved').textContent = rows.filter(r => ['Approved','Issued'].includes(r['SF Status'])).length;
@@ -876,6 +917,7 @@ const Summary = {
   render(){
     if (!this.el('sumFrom').value || !this.el('sumTo').value) return this.quick('today');
     const rows = this.filtered();
+    Compare.totals('page-summary', rows);
     this.el('smTotal').textContent = rows.length;
     this.el('smPcs').textContent = rows.reduce((s,r) => s + Utils.num(r['PC S-F']), 0);
     this.el('smWeight').textContent = rows.reduce((s,r) => s + Utils.num(r['Weight S-F']), 0).toFixed(2);
@@ -910,15 +952,14 @@ const Summary = {
     this.el('sumTableBody').innerHTML = rows.map(r => {
       const status = r['SF Status'] || 'Pending';
       return `<tr><td>${e(r['Token#'])}</td><td>${e(r['Date S-F'])}</td><td>${e(r['Customer'])}</td><td>${e(r['Web Order #'])}</td>
-        <td>${e(r['Fabric'])}</td><td>${e(r['Weight S-F'])}</td><td>${e(r['PC S-F'])}</td><td>${e(r['SF Type'])}</td>
+        <td>${e(r['Fabric'])}</td><td>${e(Compare.cells(r)[0])}</td><td>${Compare.cells(r)[1]}</td><td>${e(r['Weight S-F'])}</td><td>${e(r['PC S-F'])}</td><td>${e(r['SF Type'])}</td>
         <td>${e(r['SF Reason'])}</td><td>${e(r['Department S-F'])}</td>
-        <td><span class="badge-status ${badgeClass[status] || 'badge-pending'}">${e(status)}</span></td></tr>`;
-    }).join('') || '<tr><td colspan="11" class="text-center text-muted py-3">No shortfall data in this range</td></tr>';
+        <td><span class="badge-status ${badgeClass[status] || 'badge-pending'}">${e(status)}</span></td><td class="fw-bold">${Compare.cells(r)[2]}</td></tr>`;
+    }).join('') || '<tr><td colspan="14" class="text-center text-muted py-3">No shortfall data in this range</td></tr>';
   },
   export_(){
     const rows = this.filtered();
-    const data = rows.map(r => this.HEAD.map(h => r[h] ?? ''));
-    const ws = XLSX.utils.aoa_to_sheet([this.HEAD, ...data]);
+    const ws = XLSX.utils.aoa_to_sheet(Compare.sheet(this.HEAD, rows));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Summary');
     XLSX.writeFile(wb, 'shortfall-summary-' + this.el('sumFrom').value + '_to_' + this.el('sumTo').value + '.xlsx');
@@ -1237,6 +1278,8 @@ const Requests = {
         <td>${Utils.escapeHtml(r['Fabric'])}</td>
         <td>${Utils.escapeHtml(r['Color'])}</td>
         <td>${Utils.escapeHtml(r['Gsm'])}</td>
+        <td>${Utils.escapeHtml(Compare.cells(r)[0])}</td>
+        <td>${Compare.cells(r)[1]}</td>
         <td>${Utils.escapeHtml(r['Weight S-F'])}</td>
         <td>${Utils.escapeHtml(r['PC S-F'])}</td>
         <td>${Utils.escapeHtml(r['SF Type'])}</td>
@@ -1244,9 +1287,10 @@ const Requests = {
         <td>${Utils.escapeHtml(r['Department S-F'])}</td>
         <td>${Utils.escapeHtml(r['Requested Person'])}</td>
         <td><span class="badge-status ${badgeClass}">${status}</span></td>
+        <td class="fw-bold">${Compare.cells(r)[2]}</td>
         <td>${actions}</td>
       </tr>`;
-    }).join('') || `<tr><td colspan="15" class="text-center text-muted py-4">No shortfall requests yet</td></tr>`;
+    }).join('') || `<tr><td colspan="18" class="text-center text-muted py-4">No shortfall requests yet</td></tr>`;
   }
 };
 
@@ -1581,8 +1625,7 @@ const ExcelIO = {
     const head = ['Token#','Posted Date','Order Type','Customer','Web Order #','PO','Fabric','Color','Gsm','Uom',
       'Mrp Planweight','Order Qty','Order Status','Issue Date','Issue To Transfer Kg','Weight S-F','Date S-F',
       'Size S-F','PC S-F','SF Type','Requested Person','Department S-F','SF Status','Rejection Reason','Remarks','SF Reason'];
-    const data = APP_DATA.requests.map(r => head.map(h => r[h] ?? ''));
-    const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
+    const ws = XLSX.utils.aoa_to_sheet(Compare.sheet(head, APP_DATA.requests));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Shortfall Requests');
     XLSX.writeFile(wb, 'shortfall-requests-' + Utils.todayISO() + '.xlsx');
