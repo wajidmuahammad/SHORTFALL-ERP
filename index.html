@@ -859,7 +859,14 @@ const Entry = {
     this.no = hits[0]; this.qty = {};
     this.el('eFind').value = this.no;
     const done = APP_DATA.requests.filter(r => String(r['Web Order #']) === this.no && r['SF Status'] !== 'Rejected').reduce((s,r) => s + Utils.num(r['PC S-F']), 0);
-    this.el('eInfo').innerHTML = `<h5 class="mb-1">${e(this.no)} · ${e(f['Customer'])}</h5><div class="d-flex flex-wrap align-items-center gap-2"><span><i class="bi bi-lock"></i> Order Qty <b>${e(f['Pcs'])}</b> · Already S-F <b>${done}</b></span><button type="button" class="btn btn-sm btn-primary-dark" onclick="Entry.fullOrder()">Full Order</button></div>`;
+    // order total weight, kept separate per unit (KG / MT)
+    const tot = {};
+    lines.forEach(l => { const u = l['Uom'] || 'KG'; tot[u] = (tot[u] || 0) + Utils.num(l['Mrp Planweight']); });
+    const weight = Object.entries(tot).map(([u,v]) => v.toFixed(3) + ' ' + e(u)).join(' + ');
+    const tile = (label, value) => `<div class="border rounded-3 px-3 py-2"><div class="small text-muted">${label}</div><div class="fs-4 fw-bold">${value}</div></div>`;
+    this.el('eInfo').innerHTML = `<h5 class="mb-2">${e(this.no)} · ${e(f['Customer'])}</h5><div class="d-flex flex-wrap align-items-center gap-2">` +
+      tile('<i class="bi bi-lock"></i> Order Qty', e(f['Pcs'])) + tile('<i class="bi bi-lock"></i> Order Weight', weight) + tile('Already S-F pcs', done) +
+      '<button type="button" class="btn btn-primary-dark btn-lg" onclick="Entry.fullOrder()">Full Order</button></div>';
     this.el('eFabrics').innerHTML = lines.map(l => `<div class="row g-2 align-items-center mb-2" data-id="${e(l['ID'])}"><div class="col-md-4">${e(l['Fabric'])}<div class="small text-muted">${e(l['Color'])} · ${e(l['Gsm'])} GSM · ${e(l['Uom'])}</div></div><div class="col-4 col-md-2"><div class="small text-muted"><i class="bi bi-lock"></i> Order weight</div><b>${e(l['Mrp Planweight'])}</b></div><div class="col-4 col-md-2"><input class="form-control ew" inputmode="decimal" placeholder="S-F weight"></div><div class="col-4 col-md-4"><input class="form-control er" placeholder="Remarks"></div></div>`).join('');
     this.el('eOther').value = this.el('ePcs').value = '';
     this.el('eForm').style.display = '';
