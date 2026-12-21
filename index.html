@@ -190,7 +190,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
             <div class="col-md-4"><label class="form-label small mb-1">Find order</label><input class="form-control form-control-sm" id="qSearch" placeholder="Web order, customer, fabric…" oninput="Quick.render()"></div>
           </div>
           <div class="table-wrapper" style="max-height:360px;overflow:auto"><table class="data-table w-100">
-            <thead><tr><th>Web Order #</th><th>Customer</th><th>Fabric</th><th>Color</th><th>Gsm</th><th>Order Qty</th><th>Already S-F</th><th>PC S-F</th><th>Weight S-F</th><th>Size (S=5, M=10)</th><th>Remarks</th></tr></thead>
+            <thead><tr><th>Web Order #</th><th>Customer</th><th>Fabric</th><th>Color</th><th>Gsm</th><th>Order Qty</th><th>Already S-F</th><th>XS</th><th>S</th><th>M</th><th>L</th><th>XL</th><th>2XL</th><th>3XL</th><th>4XL</th><th>5XL</th><th>Other (28=3)</th><th>PC S-F</th><th>Weight S-F</th><th>Remarks</th></tr></thead>
             <tbody id="qBody" oninput="Quick.input(event)" onkeydown="Quick.nav(event)"></tbody>
           </table></div>
           <div class="d-flex justify-content-between align-items-center mt-2">
@@ -818,6 +818,7 @@ const Fabrics = {
 
 // ---------- Quick shortfall entry (order lines from Fabric Details) ----------
 const Quick = {
+  SIZES: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'],
   draft: {}, // typed values by fabric line ID, kept while searching
   render(){
     const date = document.getElementById('qDate');
@@ -825,70 +826,67 @@ const Quick = {
     Utils.fillDatalist('dlPerson','reqPersons');
     const words = document.getElementById('qSearch').value.toLowerCase().split(/\s+/).filter(Boolean);
     const done = {};
-    APP_DATA.requests.forEach(r => { if (r['SF Status'] !== 'Rejected') { const k = Fabrics.key(r); done[k] = (done[k]||0) + Utils.num(r['PC S-F']); } });
-    const rows = APP_DATA.fabrics.filter(f => {
+    APP_DATA.requests.forEach(r => { if (r['SF Status'] !== 'Rejected') { const k = String(r['Web Order #']); done[k] = (done[k]||0) + Utils.num(r['PC S-F']); } });
+    const all = APP_DATA.fabrics.filter(f => {
       const text = ['Web Order #','Customer','Fabric','Color'].map(k => f[k]).join(' ').toLowerCase();
       return words.every(w => text.includes(w));
     });
+    const rows = all.slice(0, 100);
     const seen = new Set();
     document.getElementById('qBody').innerHTML = rows.map(f => {
       const no = String(f['Web Order #']), first = !seen.has(no); seen.add(no);
       const d = this.draft[f['ID']] || {};
-      const box = (k, num, width) => `<td><input class="form-control form-control-sm" style="width:${width}px" data-k="${k}" ${num ? 'type="number" min="0" step="any"' : ''} value="${Utils.escapeHtml(d[k] ?? '')}"></td>`;
+      const box = (k, width) => `<td style="padding:2px"><input class="form-control form-control-sm px-1" style="width:${width}px" data-k="${k}" inputmode="${k === 'size' || k === 'rem' ? 'text' : 'decimal'}" value="${Utils.escapeHtml(d[k] ?? '')}"></td>`;
       return `<tr data-id="${Utils.escapeHtml(f['ID'])}">` +
-        `<td>${Utils.escapeHtml(no)}${first ? ` <button class="btn btn-sm btn-ghost" data-order="${Utils.escapeHtml(no)}" onclick="Quick.fillOrder(this.dataset.order)">Full order</button>` : ''}</td>` +
+        `<td>${Utils.escapeHtml(no)}${first ? ` <button class="btn btn-sm btn-ghost" tabindex="-1" data-order="${Utils.escapeHtml(no)}" onclick="Quick.fillOrder(this.dataset.order)">Full order</button>` : ''}</td>` +
         ['Customer','Fabric','Color','Gsm','Pcs'].map(k => `<td>${Utils.escapeHtml(f[k])}</td>`).join('') +
-        `<td>${done[Fabrics.key(f)] || ''}</td>` + box('pcs',1,80) + box('wt',1,100) + box('size',0,190) + box('rem',0,140) + '</tr>';
-    }).join('') || '<tr><td colspan="11" class="text-center text-muted py-3">No order lines. Add orders in Fabric Details.</td></tr>';
+        `<td>${first ? done[no] || '' : ''}</td>` + this.SIZES.map(s => box(s, 46)).join('') +
+        box('size', 110) + box('pcs', 64) + box('wt', 80) + box('rem', 120) + '</tr>';
+    }).join('') || '<tr><td colspan="20" class="text-center text-muted py-3">No order lines. Add orders in Fabric Details.</td></tr>';
+    if (all.length > rows.length) document.getElementById('qBody').insertAdjacentHTML('beforeend', `<tr><td colspan="20" class="text-muted">${all.length - rows.length} more lines. Use Find order.</td></tr>`);
     this.count();
   },
   input(e){
-    const i = e.target, tr = i.closest('tr'), id = tr.dataset.id;
+    const i = e.target, tr = i.closest('tr'), id = tr.dataset.id, k = i.dataset.k;
     const d = this.draft[id] || (this.draft[id] = {});
-    const k = i.dataset.k;
     d[k] = i.value;
-    if (k === 'wt') d.manual = i.value !== '';
-    if (k === 'size') {
-      const list = this.sizes(i.value);
-      if (list) d.pcs = String(list.reduce((s,x) => s + x.pcs, 0));
+    if (k === 'size' || this.SIZES.includes(k)) {
+      const list = this.list(d);
+      if (list.length) d.pcs = String(list.reduce((s,x) => s + x.pcs, 0));
       else if (d.fromSize) d.pcs = '';
-      d.fromSize = !!list;
+      d.fromSize = !!list.length;
       tr.querySelector('[data-k="pcs"]').value = d.pcs || '';
-    }
-    if (k === 'pcs' || k === 'size') {
-      if (!d.manual) d.wt = this.weight(APP_DATA.fabrics.find(x => x['ID'] === id), d.pcs);
-      tr.querySelector('[data-k="wt"]').value = d.wt || '';
     }
     this.count();
   },
-  // weight = plan weight per piece x shortfall pieces
-  weight(f, pcs){
-    const total = Utils.num(f['Pcs']);
-    return total && Utils.num(pcs) ? (Utils.num(f['Mrp Planweight']) / total * Utils.num(pcs)).toFixed(3) : '';
+  // size columns + "Other" box -> one entry per size
+  list(d){
+    const grid = this.SIZES.filter(s => Utils.num(d[s]) > 0).map(s => ({ size: s, pcs: Utils.num(d[s]) }));
+    return grid.concat(this.sizes(d.size) || []);
   },
-  // "S=5, M=10" or "28=3 30=4" -> one entry per size; null if it is a plain size name
+  // "28=3 30=4" -> one entry per size; null if it is a plain size name
   sizes(text){
     const re = /([^,;=:]+?)\s*[=:]\s*(\d+)/g;
     const list = [...String(text || '').matchAll(re)].map(m => ({ size: m[1].trim(), pcs: Number(m[2]) }));
     return list.length && !String(text).replace(re, '').replace(/[\s,;]/g, '') ? list : null;
   },
-  // whole order rejected: fill every line with the pieces not yet entered
+  // whole order rejected: fill total pieces on every line; sizes and weight are typed by the user
   fillOrder(no){
     APP_DATA.fabrics.filter(f => String(f['Web Order #']) === no).forEach(f => {
-      const k = Fabrics.key(f);
-      const done = APP_DATA.requests.filter(r => r['SF Status'] !== 'Rejected' && Fabrics.key(r) === k).reduce((s,r) => s + Utils.num(r['PC S-F']), 0);
-      const left = Utils.num(f['Pcs']) - done;
-      if (left > 0) this.draft[f['ID']] = { ...this.draft[f['ID']], pcs: String(left), wt: this.weight(f, left), size:'', manual:false, fromSize:false };
+      if (Utils.num(f['Pcs']) > 0) this.draft[f['ID']] = { ...this.draft[f['ID']], pcs: String(f['Pcs']), fromSize:false };
     });
     this.render();
   },
   // Enter / arrow keys move to the same box in the next or previous line
   nav(e){
+    const i = e.target;
+    if (!i.dataset.k) return;
+    const side = e.key === 'ArrowRight' && i.selectionStart === i.value.length ? 'nextElementSibling'
+      : e.key === 'ArrowLeft' && i.selectionEnd === 0 ? 'previousElementSibling' : '';
     const step = e.key === 'Enter' || e.key === 'ArrowDown' ? 'nextElementSibling' : e.key === 'ArrowUp' ? 'previousElementSibling' : '';
-    if (!step || !e.target.dataset.k) return;
-    e.preventDefault();
-    const next = e.target.closest('tr')[step];
-    if (next) { const i = next.querySelector(`[data-k="${e.target.dataset.k}"]`); i.focus(); i.select(); }
+    const cell = side ? i.closest('td')[side] : step ? i.closest('tr')[step]?.querySelector(`[data-k="${i.dataset.k}"]`)?.closest('td') : null;
+    const next = cell && cell.querySelector('input');
+    if (next) { e.preventDefault(); next.focus(); next.select(); }
   },
   filled(){
     return APP_DATA.fabrics.filter(f => { const d = this.draft[f['ID']]; return d && (Utils.num(d.pcs) > 0 || Utils.num(d.wt) > 0); });
@@ -902,10 +900,13 @@ const Quick = {
     const g = id => document.getElementById(id).value.trim();
     const lines = this.filled();
     if (lines.some(f => { const t = this.draft[f['ID']].size || ''; return /[=:]/.test(t) && !this.sizes(t); }))
-      return Utils.toast('Check the size box. Write it like S=5, M=10', 'err');
+      return Utils.toast('Check the Other box. Write it like 28=3, 30=4', 'err');
+    const noWt = lines.find(f => !(Utils.num(this.draft[f['ID']].wt) > 0));
+    if (noWt) return Utils.toast('Enter Weight S-F for ' + noWt['Web Order #'] + ' - ' + noWt['Fabric'], 'err');
     const data = lines.flatMap(f => {
       const d = this.draft[f['ID']];
-      const list = this.sizes(d.size) || [{ size: d.size || '', pcs: d.pcs || '' }];
+      const found = this.list(d);
+      const list = found.length ? found : [{ size: d.size || '', pcs: d.pcs || '' }];
       const sum = list.reduce((s,x) => s + Utils.num(x.pcs), 0);
       return list.map(x => {
       const o = { 'Token#':'', 'Order Qty': f['Pcs'], 'Order Status':'Pending', 'Date S-F': g('qDate'), 'SF Type': g('qType'),
@@ -917,6 +918,10 @@ const Quick = {
       return o;
       });
     });
+    const top = {};
+    const group = o => o['Web Order #'] + '|' + String(o['Size S-F']).toUpperCase();
+    data.forEach(o => { const g = group(o); if (!top[g] || Utils.num(o['PC S-F']) > Utils.num(top[g]['PC S-F'])) top[g] = o; });
+    data.forEach(o => { if (top[group(o)] !== o) o['PC S-F'] = ''; });
     if (!data.length) return Utils.toast('Enter PC S-F or Weight S-F in at least one line', 'err');
     const btn = document.getElementById('qSave'); btn.disabled = true;
     try {
