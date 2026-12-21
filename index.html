@@ -212,6 +212,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
       <div class="nav-item" data-page="entry" onclick="Nav.go('entry')"><i class="bi bi-keyboard"></i>Data Entry</div>
       <div class="nav-item" data-page="fabrics" onclick="Nav.go('fabrics')"><i class="bi bi-grid-3x3"></i>Fabric Details</div>
       <div class="nav-item" data-page="summary" onclick="Nav.go('summary')"><i class="bi bi-bar-chart-line"></i>Summary</div>
+      <div class="nav-item" data-page="transfer" onclick="Nav.go('transfer')"><i class="bi bi-truck"></i>Transfer Report</div>
       <div class="nav-section admin-only">Admin</div>
       <div class="nav-item admin-only" data-page="users" onclick="Nav.go('users')"><i class="bi bi-people"></i>User Management</div>
       <div class="nav-item admin-only" data-page="activitylog" onclick="Nav.go('activitylog')"><i class="bi bi-journal-text"></i>Activity Log</div>
@@ -430,6 +431,55 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
               <th>PC S-F</th><th>SF Type</th><th>Reason</th><th>Dept S-F</th><th>Status</th>
             </tr></thead>
             <tbody id="sumTableBody"></tbody>
+          </table>
+        </div></div>
+      </div>
+
+      <!-- ===== TRANSFER REPORT ===== -->
+      <div class="page" id="page-transfer">
+        <div class="card mb-3">
+          <div class="d-flex flex-wrap gap-2 align-items-end justify-content-between">
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-sm btn-ghost" data-range="today" onclick="Transfer.quick('today')">Today</button>
+              <button class="btn btn-sm btn-ghost" data-range="yesterday" onclick="Transfer.quick('yesterday')">Yesterday</button>
+              <button class="btn btn-sm btn-ghost" data-range="week" onclick="Transfer.quick('week')">Last Week</button>
+              <button class="btn btn-sm btn-ghost" data-range="month" onclick="Transfer.quick('month')">Last Month</button>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-end">
+              <div><label class="form-label small mb-1">From</label><input type="date" class="form-control form-control-sm" id="trFrom" onchange="Transfer.custom()"></div>
+              <div><label class="form-label small mb-1">To</label><input type="date" class="form-control form-control-sm" id="trTo" onchange="Transfer.custom()"></div>
+              <button class="btn btn-sm btn-ghost" onclick="Transfer.export_()"><i class="bi bi-download"></i> Export Excel</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Transfer Records</div><div class="value" id="trTotal">0</div></div>
+            <div class="icon" style="background:var(--primary-50);color:var(--primary)"><i class="bi bi-arrow-left-right"></i></div></div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Transferred (kg)</div><div class="value" id="trTransferred">0</div></div>
+            <div class="icon" style="background:var(--success-light);color:var(--success)"><i class="bi bi-truck"></i></div></div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Planned (kg)</div><div class="value" id="trPlanned">0</div></div>
+            <div class="icon" style="background:var(--info-light);color:var(--info)"><i class="bi bi-clipboard-data"></i></div></div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Balance Pending (kg)</div><div class="value" id="trBalance">0</div></div>
+            <div class="icon" style="background:var(--warning-light);color:var(--warning)"><i class="bi bi-hourglass-split"></i></div></div></div></div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-7"><div class="card"><h6 class="mb-3">Transferred weight, by customer (kg)</h6><canvas id="chartTrCustomer" height="110"></canvas></div></div>
+          <div class="col-md-5"><div class="card"><h6 class="mb-3">Transfer records by order status</h6><canvas id="chartTrStatus" height="110"></canvas></div></div>
+        </div>
+
+        <div class="card p-0"><div class="table-wrapper">
+          <table class="data-table">
+            <thead><tr>
+              <th>Token#</th><th>Issue Date</th><th>Customer</th><th>Web Order #</th><th>Fabric</th><th>Color</th>
+              <th>Mrp Planweight</th><th>Issue To Transfer Kg</th><th>Balance (kg)</th><th>Order Status</th>
+            </tr></thead>
+            <tbody id="trTableBody"></tbody>
           </table>
         </div></div>
       </div>
@@ -732,6 +782,7 @@ const Nav = {
     if (page === 'entry') { Entry.render(); document.getElementById('eFind').focus(); }
     if (page === 'fabrics') Fabrics.render();
     if (page === 'summary') Summary.render();
+    if (page === 'transfer') Transfer.render();
     document.getElementById('sidebar').classList.remove('open');
   }
 };
@@ -779,12 +830,12 @@ const Summary = {
     else if (range === 'month') from.setDate(from.getDate() - 29);
     this.el('sumFrom').value = this.iso(from);
     this.el('sumTo').value = this.iso(to);
-    [...document.querySelectorAll('[data-range]')].forEach(b => b.classList.toggle('btn-primary-dark', b.dataset.range === range));
+    [...document.querySelectorAll('#page-summary [data-range]')].forEach(b => b.classList.toggle('btn-primary-dark', b.dataset.range === range));
     this.render();
   },
   // editing the date boxes by hand is its own range — no quick button stays highlighted
   custom(){
-    [...document.querySelectorAll('[data-range]')].forEach(b => b.classList.remove('btn-primary-dark'));
+    [...document.querySelectorAll('#page-summary [data-range]')].forEach(b => b.classList.remove('btn-primary-dark'));
     this.render();
   },
   filtered(){
@@ -843,6 +894,79 @@ const Summary = {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Summary');
     XLSX.writeFile(wb, 'shortfall-summary-' + this.el('sumFrom').value + '_to_' + this.el('sumTo').value + '.xlsx');
+  }
+};
+
+// ---------- Transfer Report: fabric issued/transferred to production vs plan ----------
+let chartTrCustomer, chartTrStatus;
+const Transfer = {
+  HEAD: ['Token#','Issue Date','Customer','Web Order #','PO','Fabric','Color','Gsm','Uom',
+    'Mrp Planweight','Order Qty','Order Status','Issue To Transfer Kg'],
+  el(id){ return document.getElementById(id); },
+  iso(d){ return d.toISOString().slice(0,10); },
+  quick(range){
+    const today = new Date(); today.setHours(0,0,0,0);
+    let from = new Date(today), to = new Date(today);
+    if (range === 'yesterday') { from.setDate(from.getDate() - 1); to.setDate(to.getDate() - 1); }
+    else if (range === 'week') from.setDate(from.getDate() - 6);
+    else if (range === 'month') from.setDate(from.getDate() - 29);
+    this.el('trFrom').value = this.iso(from);
+    this.el('trTo').value = this.iso(to);
+    [...document.querySelectorAll('#page-transfer [data-range]')].forEach(b => b.classList.toggle('btn-primary-dark', b.dataset.range === range));
+    this.render();
+  },
+  custom(){
+    [...document.querySelectorAll('#page-transfer [data-range]')].forEach(b => b.classList.remove('btn-primary-dark'));
+    this.render();
+  },
+  // only rows that actually have an Issue Date / transfer weight recorded count as a transfer
+  filtered(){
+    const from = this.el('trFrom').value, to = this.el('trTo').value;
+    return APP_DATA.requests.filter(r => {
+      const d = String(r['Issue Date'] || '');
+      if (!d || !(Utils.num(r['Issue To Transfer Kg']) > 0)) return false;
+      return (!from || d >= from) && (!to || d <= to);
+    });
+  },
+  render(){
+    if (!this.el('trFrom').value || !this.el('trTo').value) return this.quick('today');
+    const rows = this.filtered();
+    const transferred = rows.reduce((s,r) => s + Utils.num(r['Issue To Transfer Kg']), 0);
+    const planned = rows.reduce((s,r) => s + Utils.num(r['Mrp Planweight']), 0);
+    this.el('trTotal').textContent = rows.length;
+    this.el('trTransferred').textContent = transferred.toFixed(2);
+    this.el('trPlanned').textContent = planned.toFixed(2);
+    this.el('trBalance').textContent = Math.max(planned - transferred, 0).toFixed(2);
+
+    const byCustomer = {};
+    rows.forEach(r => { const c = r['Customer'] || 'Unspecified'; byCustomer[c] = (byCustomer[c]||0) + Utils.num(r['Issue To Transfer Kg']); });
+    const custEntries = Object.entries(byCustomer).sort((a,b) => b[1]-a[1]).slice(0,8);
+    if (chartTrCustomer) chartTrCustomer.destroy();
+    chartTrCustomer = new Chart(this.el('chartTrCustomer'), { type:'bar',
+      data:{ labels: custEntries.map(x => x[0]), datasets:[{ label:'kg', data: custEntries.map(x => +x[1].toFixed(2)), backgroundColor:'#1B4D3E' }] },
+      options:{ plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} } });
+
+    const byStatus = {};
+    rows.forEach(r => { const s = r['Order Status'] || 'Unspecified'; byStatus[s] = (byStatus[s]||0) + 1; });
+    if (chartTrStatus) chartTrStatus.destroy();
+    chartTrStatus = new Chart(this.el('chartTrStatus'), { type:'doughnut',
+      data:{ labels:Object.keys(byStatus), datasets:[{ data:Object.values(byStatus), backgroundColor:['#1B4D3E','#2D6B58','#F57F17','#0277BD','#C62828','#6E867D'] }] } });
+
+    const e = Utils.escapeHtml;
+    this.el('trTableBody').innerHTML = rows.map(r => {
+      const bal = Utils.num(r['Mrp Planweight']) - Utils.num(r['Issue To Transfer Kg']);
+      return `<tr><td>${e(r['Token#'])}</td><td>${e(r['Issue Date'])}</td><td>${e(r['Customer'])}</td><td>${e(r['Web Order #'])}</td>
+        <td>${e(r['Fabric'])}</td><td>${e(r['Color'])}</td><td>${e(r['Mrp Planweight'])}</td><td>${e(r['Issue To Transfer Kg'])}</td>
+        <td>${bal.toFixed(2)}</td><td>${e(r['Order Status'])}</td></tr>`;
+    }).join('') || '<tr><td colspan="10" class="text-center text-muted py-3">No transfers recorded in this range</td></tr>';
+  },
+  export_(){
+    const rows = this.filtered();
+    const data = rows.map(r => this.HEAD.map(h => r[h] ?? ''));
+    const ws = XLSX.utils.aoa_to_sheet([this.HEAD, ...data]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Transfer Report');
+    XLSX.writeFile(wb, 'transfer-report-' + this.el('trFrom').value + '_to_' + this.el('trTo').value + '.xlsx');
   }
 };
 
