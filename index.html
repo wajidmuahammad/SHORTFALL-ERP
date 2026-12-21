@@ -461,7 +461,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
               <tbody id="trqBody"></tbody>
             </table>
           </div>
-          <div class="d-flex justify-content-end mt-2" id="trqSaveWrap" style="display:none">
+          <div class="text-end mt-2" id="trqSaveWrap" style="display:none">
             <button class="btn btn-sm btn-primary-dark" id="trqSaveBtn" onclick="TransferQuick.save()"><i class="bi bi-cloud-check"></i> Save as Transfer Records</button>
           </div>
         </div>
@@ -1003,26 +1003,54 @@ const Transfer = {
 const TransferQuick = {
   rows: [],
   el(id){ return document.getElementById(id); },
-  // accepts yyyy-mm-dd, dd/mm/yyyy, dd-mm-yyyy, or an Excel serial day number
-  parseDate(raw){
-    const s = String(raw ?? '').trim();
-    if (!s) return '';
-    if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) { const [y,m,d] = s.split('-'); return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
-    let m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-    if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; // dd/mm/yyyy
-    if (/^\d+(\.\d+)?$/.test(s) && Number(s) > 20000 && Number(s) < 60000) {
-      const d = new Date(Date.UTC(1899,11,30) + Number(s) * 86400000);
-      return d.toISOString().slice(0,10);
-    }
-    const d = new Date(s);
-    return isNaN(d) ? '' : d.toISOString().slice(0,10);
+  // Date can be anywhere in the line, in most formats; whatever is left is the order no
+  iso(y, m, d){
+    y = +y; if (y < 100) y += 2000;
+    const t = new Date(Date.UTC(y, m - 1, +d));
+    return t.getUTCMonth() === m - 1 && t.getUTCDate() === +d ? t.toISOString().slice(0,10) : '';
   },
-  // "date, order" / "date<TAB>order" / "date order" per line -> [[date, order], ...]
+  // 05/12: when both readings are possible, take the one closest to today
+  dayMonth(a, b, y){
+    const list = [this.iso(y, +b, a), this.iso(y, +a, b)].filter(Boolean);
+    return list.sort((x, z) => Math.abs(new Date(x) - Date.now()) - Math.abs(new Date(z) - Date.now()))[0] || '';
+  },
+  parseLine(line){
+    const M = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
+    const month = n => 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(n.slice(0,3).toLowerCase()) / 3 + 1;
+    const year = () => new Date().getFullYear();
+    const B = '(?<![A-Za-z0-9])', E = '(?![A-Za-z0-9]|[-/.]\\d)';
+    const formats = [
+      ['(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})', m => this.iso(m[1], +m[2], m[3])],
+      ['(\\d{1,2})[-/. ](\\d{1,2})[-/. ](\\d{4}|\\d{2})', m => this.dayMonth(m[1], m[2], m[3])],
+      ['(\\d{1,2})(?:st|nd|rd|th)?[-/. ]*' + M + "(?:[-/.,' ]*(\\d{4}|\\d{2}))?", m => this.iso(m[3] || year(), month(m[2]), m[1])],
+      [M + '[-/. ]*(\\d{1,2})(?:st|nd|rd|th)?(?:[-/., ]+(\\d{4}))?', m => this.iso(m[3] || year(), month(m[1]), m[2])],
+      ['(\\d{1,2})[/.](\\d{1,2})', m => this.dayMonth(m[1], m[2], year())],
+      ['(4[5-9]\\d{3})(?:\\.\\d+)?', m => new Date(Date.UTC(1899,11,30) + m[1] * 86400000).toISOString().slice(0,10)]
+    ];
+    let date = '', rawDate = '', rest = line;
+    for (const [re, make] of formats) {
+      const m = line.match(new RegExp(B + re + E, 'i'));
+      if (!m) continue;
+      date = make(m); rawDate = m[0];
+      rest = line.slice(0, m.index) + ' ' + line.slice(m.index + m[0].length);
+      break;
+    }
+    const orderNo = rest.replace(/\b(date|order|no|number)\b\s*[:#=.]*/gi, ' ')
+      .replace(/^[\s,;|:=>\-–]+|[\s,;|:=<\-–]+$/g, '').trim();
+    if (!rawDate) date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,10); // no date: today
+    return { date, rawDate, orderNo };
+  },
   parsePaste(text){
-    return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
-      const parts = l.split(/\t|,| {2,}/).map(p => p.trim()).filter(Boolean);
-      return [parts[0] || '', parts[1] || ''];
-    });
+    return text.split(/\r?\n/).map(l => l.trim()).filter(l => /\d/.test(l)).map(l => this.parseLine(l));
+  },
+  // exact order no first, then ignoring spaces, dashes and case
+  findOrder(text){
+    const all = [...new Set(APP_DATA.fabrics.map(r => String(r['Web Order #']).trim()).filter(Boolean))];
+    const flat = v => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const exact = all.find(o => o.toUpperCase() === text.toUpperCase());
+    if (exact) return exact;
+    const close = all.filter(o => flat(o) === flat(text));
+    return close.length === 1 ? close[0] : text;
   },
   async loadFile(file){
     if (!file) return;
@@ -1030,8 +1058,7 @@ const TransferQuick = {
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, { type:'array', cellDates:false });
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:true, defval:'' });
-    const pairs = rows.map(r => [r[0], r[1]]).filter(([d,o]) => String(d).trim() && String(o).trim());
-    this.el('trqPaste').value = pairs.map(([d,o]) => `${d}, ${o}`).join('\n');
+    this.el('trqPaste').value = rows.map(r => r.filter(c => String(c).trim()).join('\t')).filter(Boolean).join('\n');
     this.el('trqFile').value = '';
   },
   // pulls the order's planned qty/weight and its non-rejected shortfall totals
@@ -1055,8 +1082,8 @@ const TransferQuick = {
   preview(){
     const pairs = this.parsePaste(this.el('trqPaste').value);
     const e = Utils.escapeHtml;
-    this.rows = pairs.map(([rawDate, orderNo]) => {
-      const date = this.parseDate(rawDate);
+    this.rows = pairs.map(({ date, rawDate, orderNo: typed }) => {
+      const orderNo = typed ? this.findOrder(typed) : '';
       const info = orderNo ? this.lookup(orderNo) : null;
       return { date, rawDate, orderNo, info, ok: !!(date && orderNo && info) };
     });
@@ -1075,7 +1102,7 @@ const TransferQuick = {
   },
   async save(){
     const good = this.rows.filter(r => r.ok);
-    if (!good.length) return;
+    if (!good.length) { Utils.toast('Nothing to save. Click Preview and fix the rows shown in red', 'err'); return; }
     const btn = this.el('trqSaveBtn');
     btn.disabled = true;
     try {
