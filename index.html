@@ -97,17 +97,80 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 }
 </style>
 <style>
+/* ================= Data Entry — reimagined ================= */
 #page-entry{max-width:900px;margin:0 auto}
-#page-entry .card{padding:16px;border-radius:14px}
-#page-entry .step{display:inline-flex;width:28px;height:28px;border-radius:50%;background:#1B4D3E;color:#fff;align-items:center;justify-content:center;margin-right:8px;font-size:14px}
-#page-entry input:focus{border-color:#1B4D3E;box-shadow:0 0 0 3px rgba(27,77,62,.25)}
-#page-entry input:not(:placeholder-shown).ew,#page-entry input[data-size]:not(:placeholder-shown){background:#e3f3ea;color:#0f2e25;font-weight:700}
-#eSizes{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(70px,1fr))}
-#eSizes input{width:100%!important;height:48px;font-size:18px}
-#eFabrics>div{border:1px solid rgba(128,128,128,.25);border-radius:10px;padding:8px 4px;margin-left:0;margin-right:0}
-#eFabrics>div:has(.ek:checked){border:2px solid #c0392b;background:rgba(192,57,43,.08)}
-#eFabrics>div:has(.ek:checked)>div:first-child::before{content:"✔ SHORTFALL";display:inline-block;background:#c0392b;color:#fff;border-radius:6px;padding:1px 8px;font-size:11px;font-weight:700;margin-right:6px}
-#eBar{position:sticky;bottom:0;z-index:5;background:#0f2e25;color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:16px}
+#page-entry *{box-sizing:border-box}
+
+#page-entry .e-hero{background:linear-gradient(120deg,#0f2e25,#1B4D3E 55%,#2D6B58);border-radius:20px;padding:1.3rem 1.5rem;
+  margin-bottom:1rem;color:#fff;box-shadow:0 10px 30px rgba(15,46,37,.25);position:relative;overflow:hidden}
+#page-entry .e-hero::before{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.12),transparent 70%)}
+#page-entry .e-hero h4{font-weight:800;margin:0 0 .15rem;display:flex;align-items:center;gap:.5rem;font-size:1.15rem}
+#page-entry .e-hero p{margin:0;color:var(--grey-200);font-size:.8rem}
+#page-entry .e-steps{display:flex;gap:.4rem;margin-top:.9rem;flex-wrap:wrap}
+#page-entry .e-steps span{display:flex;align-items:center;gap:.35rem;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);
+  border-radius:30px;padding:.3rem .7rem .3rem .4rem;font-size:.72rem;font-weight:600;color:var(--grey-200);transition:all .2s}
+#page-entry .e-steps span.on{background:#F3DD8A;color:#0f2e25;border-color:#F3DD8A}
+#page-entry .e-steps b{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:.68rem}
+#page-entry .e-steps span.on b{background:#0f2e25;color:#F3DD8A}
+
+#page-entry .card{padding:1.1rem 1.25rem;border-radius:16px;border:1px solid var(--grey-100);transition:box-shadow .2s}
+#page-entry .e-section-title{display:flex;align-items:center;gap:.6rem;font-weight:700;color:var(--primary-dark);margin-bottom:.9rem;font-size:.95rem}
+#page-entry .step{display:inline-flex;flex-shrink:0;width:30px;height:30px;border-radius:10px;
+  background:linear-gradient(135deg,var(--primary-light),var(--primary-dark));color:#fff;align-items:center;justify-content:center;
+  margin-right:0;font-size:.85rem;font-weight:800;box-shadow:0 3px 8px rgba(27,77,62,.3)}
+
+/* friendly quick-info strip above the lookup box */
+#page-entry .e-quick .form-label{color:var(--grey-500);font-weight:600}
+#page-entry .e-quick input{border-radius:10px}
+
+/* the big order lookup */
+#eFind{border-radius:14px;border:2px solid var(--grey-200);padding:1rem 1.1rem;font-weight:600;letter-spacing:.02em}
+#eFind:focus{border-color:var(--primary-light)}
+
+#page-entry input:focus{border-color:var(--primary-light);box-shadow:0 0 0 4px rgba(45,107,88,.15)}
+#page-entry input:not(:placeholder-shown).ew,#page-entry input[data-size]:not(:placeholder-shown){background:#e3f3ea;color:#0f2e25;font-weight:700;border-color:#A3D1C1}
+
+#eInfo .border{border:1px solid var(--grey-200)!important;border-radius:14px!important;background:var(--grey-50);min-width:120px}
+#eInfo h5{color:var(--primary-dark);font-weight:800}
+
+/* size grid: big tactile pads */
+#eSizes{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:.55rem}
+#eSizes>div{background:var(--grey-50);border:1px solid var(--grey-200);border-radius:12px;padding:.45rem .3rem;transition:all .15s}
+#eSizes>div:has(input:not(:placeholder-shown)):has(input:not([value=""])){border-color:#A3D1C1}
+#eSizes input{width:100%!important;height:46px;font-size:1.05rem;border-radius:9px!important;text-align:center}
+
+/* fabric picker: tap-to-select cards instead of plain rows */
+#eFabrics{display:flex;flex-direction:column;gap:.6rem}
+#eFabrics>div{border:1.5px solid var(--grey-200)!important;border-radius:14px!important;padding:.8rem .9rem!important;margin:0!important;
+  background:#fff;transition:all .18s;cursor:pointer;position:relative}
+#eFabrics>div:hover{border-color:var(--primary-200);background:var(--primary-50)}
+#eFabrics>div:has(.ek:checked){border:2px solid var(--danger)!important;background:var(--danger-light)}
+#eFabrics .ek{width:22px;height:22px;cursor:pointer;accent-color:var(--danger)}
+#eFabrics>div:has(.ek:checked)>div:first-child::before{content:"✔ SHORTFALL";display:inline-block;background:var(--danger);color:#fff;
+  border-radius:20px;padding:.15rem .6rem;font-size:.65rem;font-weight:800;letter-spacing:.03em;margin-bottom:.3rem}
+#eFabrics .ew,#eFabrics .er{border-radius:10px}
+
+/* floating action bar */
+#eBar{position:sticky;bottom:.75rem;z-index:5;background:linear-gradient(120deg,#0f2e25,#1B4D3E);color:#fff;border-radius:16px;
+  padding:.85rem 1.2rem;margin-bottom:1rem;box-shadow:0 10px 26px rgba(15,46,37,.35);border:1px solid rgba(255,255,255,.08)}
+#eSum b{color:#F3DD8A}
+#eBar .btn-light{border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+#eBar .btn-light.pulse{animation:eSavedPulse .5s ease}
+@keyframes eSavedPulse{0%{transform:scale(1)}40%{transform:scale(1.08);box-shadow:0 0 0 10px rgba(243,221,138,.0)}100%{transform:scale(1)}}
+#eBar .btn-outline-light{border-radius:12px}
+
+/* session log, now a tidy little timeline */
+#page-entry .e-log-card{border-style:dashed;border-color:var(--grey-200)}
+#eCount{color:var(--primary-dark);font-weight:700;display:flex;align-items:center;gap:.5rem}
+#eLog{display:flex;flex-direction:column;gap:.4rem;margin-top:.6rem;max-height:220px;overflow:auto}
+#eLog>div{background:var(--success-light);color:var(--grey-800);border-radius:10px;padding:.45rem .7rem;font-size:.78rem;
+  border-left:3px solid var(--success)}
+
+@media (max-width:576px){
+  #page-entry .e-hero{padding:1rem 1.1rem}
+  #eFabrics .row>div{margin-bottom:.35rem}
+}
 </style>
 </head>
 <body>
@@ -227,30 +290,73 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
       </div>
 
       <div class="page" id="page-entry" onkeydown="Entry.key(event)" oninput="Entry.tick(event)">
-        <div class="card mb-3"><div class="row g-2"><div class="col-6 col-md-3"><label class="form-label small mb-1">Date S-F</label><input class="form-control" id="eDate" type="date"></div><div class="col-6 col-md-3"><label class="form-label small mb-1">SF Type</label><input class="form-control" id="eType" list="dlSFType"></div><div class="col-6 col-md-3"><label class="form-label small mb-1">Department</label><input class="form-control" id="eDept" list="dlDept"></div><div class="col-6 col-md-3"><label class="form-label small mb-1">Requested Person</label><input class="form-control" id="ePerson" list="dlPerson"></div></div></div>
+
+        <div class="e-hero">
+          <h4><i class="bi bi-magic"></i> Data Entry</h4>
+          <p>Order number daalein, baqi sab khud ba khud ready ho jayega — sirf tap karein aur save karein.</p>
+          <div class="e-steps" id="eStepStrip">
+            <span class="on" data-estep="1"><b>1</b>Order dhoondein</span>
+            <span data-estep="2"><b>2</b>Shortfall details</span>
+            <span data-estep="3"><b>3</b>Sizes</span>
+            <span data-estep="4"><b>4</b>Fabric weight</span>
+            <span data-estep="5"><b>5</b>Save</span>
+          </div>
+        </div>
+
+        <div class="card mb-3 e-quick">
+          <div class="e-section-title"><i class="bi bi-sliders"></i> Aaj ki tareekh aur team</div>
+          <div class="row g-2">
+            <div class="col-6 col-md-3"><label class="form-label small mb-1">Date S-F</label><input class="form-control" id="eDate" type="date"></div>
+            <div class="col-6 col-md-3"><label class="form-label small mb-1">SF Type</label><input class="form-control" id="eType" list="dlSFType"></div>
+            <div class="col-6 col-md-3"><label class="form-label small mb-1">Department</label><input class="form-control" id="eDept" list="dlDept"></div>
+            <div class="col-6 col-md-3"><label class="form-label small mb-1">Requested Person</label><input class="form-control" id="ePerson" list="dlPerson"></div>
+          </div>
+        </div>
+
         <div class="card mb-3">
-          <label class="form-label fw-semibold"><span class="step">1</span>Order number likhein, phir Enter</label>
-          <input class="form-control form-control-lg" id="eFind" list="dlOrders" autocomplete="off" placeholder="e.g. 0422-1" onchange="Entry.open(this.value)">
+          <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Order number likhein, phir Enter</label>
+          <input class="form-control form-control-lg" id="eFind" list="dlOrders" autocomplete="off" placeholder="🔍  e.g. 0422-1" onchange="Entry.open(this.value)">
           <datalist id="dlOrders"></datalist>
         </div>
+
         <div id="eForm" style="display:none">
           <div class="card mb-3">
             <div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div id="eInfo"></div>
               <select class="form-select w-auto" id="eScale" onchange="Entry.sizeBoxes()"><option value="letters">XS – 5XL</option><option value="numbers">28 – 52</option></select></div>
-            <label class="form-label fw-semibold">Token # (shortfall slip wala)</label><input class="form-control form-control-lg mb-3" id="eToken" autocomplete="off" placeholder="Token no. likhein">
-            <label class="form-label fw-semibold text-danger">Shortfall Reason *</label><input class="form-control form-control-lg mb-3" id="eReason" list="dlReason" autocomplete="off" placeholder="Reason chunein ya likhein">
-            <label class="form-label fw-semibold"><span class="step">2</span>Sizes ki qty</label>
+
+            <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">2</span>Shortfall ki details</label>
+            <div class="row g-2 mb-1">
+              <div class="col-md-6"><label class="form-label small mb-1 text-muted">Token # (shortfall slip wala)</label><input class="form-control form-control-lg" id="eToken" autocomplete="off" placeholder="Token no. likhein"></div>
+              <div class="col-md-6"><label class="form-label small mb-1 text-danger fw-semibold">Shortfall Reason *</label><input class="form-control form-control-lg" id="eReason" list="dlReason" autocomplete="off" placeholder="Reason chunein ya likhein"></div>
+            </div>
+
+            <label class="form-label fw-semibold d-flex align-items-center mt-3"><span class="step me-2">3</span>Sizes ki qty</label>
             <div class="d-flex flex-wrap gap-2" id="eSizes" oninput="Entry.total(event)"></div>
             <div class="row g-2 mt-1">
               <div class="col-md-6"><label class="form-label small mb-1">Other size (54=3, 56=4)</label><input class="form-control" id="eOther" oninput="Entry.total(event)"></div>
               <div class="col-md-3"><label class="form-label small mb-1">Total shortfall pcs</label><input class="form-control form-control-lg fw-bold" id="ePcs" inputmode="numeric"></div>
             </div>
           </div>
-          <div class="card mb-3"><label class="form-label fw-semibold"><span class="step">3</span>Fabric ka weight (jo reject nahi, khali chorein)</label><div id="eFabrics"></div></div>
-          <div id="eBar" class="d-flex flex-wrap justify-content-between align-items-center gap-2"><div id="eSum"></div>
-            <div class="d-flex gap-2"><button type="button" class="btn btn-outline-light" onclick="Entry.next()">Clear (Esc)</button><button class="btn btn-light btn-lg fw-bold" id="eSave" onclick="Entry.save()">Save &amp; Next</button></div></div>
+
+          <div class="card mb-3">
+            <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">4</span>Fabric ka weight (jo reject nahi, khali chorein)</label>
+            <p class="small text-muted mb-2"><i class="bi bi-hand-index-thumb"></i> Jis fabric ka shortfall hai usey tap karein</p>
+            <div id="eFabrics"></div>
+          </div>
+
+          <div id="eBar" class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div id="eSum"></div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-light" onclick="Entry.next()"><i class="bi bi-x-lg"></i> Clear (Esc)</button>
+              <button class="btn btn-light btn-lg fw-bold" id="eSave" onclick="Entry.save()"><i class="bi bi-check2-circle"></i> Save &amp; Next</button>
+            </div>
+          </div>
         </div>
-        <div class="card"><h6 id="eCount">Is session mein 0 orders save huay</h6><div id="eLog" class="small"></div></div>
+
+        <div class="card e-log-card">
+          <h6 id="eCount"><i class="bi bi-trophy"></i> Is session mein 0 orders save huay</h6>
+          <div id="eLog" class="small"></div>
+        </div>
       </div>
 
       <!-- ===== FABRIC DETAILS ===== -->
@@ -855,6 +961,12 @@ const Entry = {
     const orders = new Map(APP_DATA.fabrics.map(f => [String(f['Web Order #']), f['Customer']]));
     this.el('dlOrders').innerHTML = [...orders].map(([n,c]) => `<option value="${Utils.escapeHtml(n)}">${Utils.escapeHtml(c)}</option>`).join('');
   },
+  // lights up the little step pills in the hero banner
+  step(n){
+    const strip = this.el('eStepStrip');
+    if (!strip) return;
+    [...strip.children].forEach(s => s.classList.toggle('on', Number(s.dataset.estep) <= n));
+  },
   open(text){
     const t = text.trim().toUpperCase();
     if (!t) return;
@@ -871,9 +983,9 @@ const Entry = {
     lines.forEach(l => { const u = l['Uom'] || 'KG'; tot[u] = (tot[u] || 0) + Utils.num(l['Mrp Planweight']); });
     const weight = Object.entries(tot).map(([u,v]) => v.toFixed(3) + ' ' + e(u)).join(' + ');
     const tile = (label, value) => `<div class="border rounded-3 px-3 py-2"><div class="small text-muted">${label}</div><div class="fs-4 fw-bold">${value}</div></div>`;
-    this.el('eInfo').innerHTML = `<h5 class="mb-2">${e(this.no)} · ${e(f['Customer'])}</h5><div class="d-flex flex-wrap align-items-center gap-2">` +
-      tile('<i class="bi bi-lock"></i> Order Qty', e(f['Pcs'])) + tile('<i class="bi bi-lock"></i> Order Weight', weight) + tile('Already S-F pcs', done) +
-      '<button type="button" class="btn btn-primary-dark btn-lg" onclick="Entry.fullOrder()">Full Order</button></div>';
+    this.el('eInfo').innerHTML = `<h5 class="mb-2"><i class="bi bi-box-seam-fill text-success me-1"></i>${e(this.no)} · ${e(f['Customer'])}</h5><div class="d-flex flex-wrap align-items-center gap-2">` +
+      tile('<i class="bi bi-lock"></i> Order Qty', e(f['Pcs'])) + tile('<i class="bi bi-lock"></i> Order Weight', weight) + tile('<i class="bi bi-clock-history"></i> Already S-F pcs', done) +
+      '<button type="button" class="btn btn-primary-dark btn-lg" onclick="Entry.fullOrder()"><i class="bi bi-lightning-charge-fill"></i> Full Order</button></div>';
     this.el('eFabrics').innerHTML = lines.map(l => `<div class="row g-2 align-items-center mb-2" data-id="${e(l['ID'])}"><div class="col-md-4"><input type="checkbox" class="form-check-input ek me-2" style="width:22px;height:22px" onchange="Entry.pick(this)">${e(l['Fabric'])}<div class="small text-muted">${e(l['Color'])} · ${e(l['Gsm'])} GSM · ${e(l['Uom'])}</div></div><div class="col-4 col-md-2"><div class="small text-muted"><i class="bi bi-lock"></i> Order weight</div><b>${e(l['Mrp Planweight'])}</b></div><div class="col-4 col-md-2"><input class="form-control ew" inputmode="decimal" placeholder="S-F weight"></div><div class="col-4 col-md-4"><input class="form-control er" placeholder="Remarks"></div></div>`).join('');
     this.el('eOther').value = this.el('ePcs').value = '';
     this.el('eForm').style.display = '';
@@ -881,20 +993,24 @@ const Entry = {
     this.summary();
     this.el('eToken').value = this.el('eReason').value = '';
     this.el('eToken').focus();
+    this.step(2);
   },
   // typing a weight selects the fabric; unticking clears its weight
   tick(e){
-    if (e.target.classList.contains('ew')) e.target.closest('[data-id]').querySelector('.ek').checked = e.target.value !== '';
+    if (e.target.classList.contains('ew')) e.target.closest('[data-id]').querySelector('.ek').checked ||= e.target.value !== '';
+    if (e.target.id === 'ePcs' || e.target.dataset.size || e.target.id === 'eOther') this.step(3);
+    if (e.target.classList.contains('ew') || e.target.classList.contains('ek')) this.step(4);
     this.summary();
   },
   pick(box){
     const w = box.closest('[data-id]').querySelector('.ew');
     if (box.checked) w.focus(); else w.value = '';
+    this.step(4);
     this.summary();
   },
   summary(){
     const w = [...this.el('eFabrics').querySelectorAll('.ew')].map(i => Utils.num(i.value)).filter(v => v > 0);
-    this.el('eSum').innerHTML = `<b class="fs-5">${Utils.num(this.el('ePcs').value)} pcs</b> · ${w.length} fabric · ${w.reduce((a,b) => a + b, 0).toFixed(3)} weight<div class="small opacity-75">Ctrl + Enter = Save</div>`;
+    this.el('eSum').innerHTML = `<b class="fs-5">${Utils.num(this.el('ePcs').value)} pcs</b> · ${this.el('eFabrics').querySelectorAll('.ek:checked').length} fabric · ${w.reduce((a,b) => a + b, 0).toFixed(3)} weight<div class="small opacity-75">Ctrl + Enter = Save</div>`;
   },
   // whole order rejected: order qty and every fabric's order weight
   fullOrder(){
@@ -941,6 +1057,7 @@ const Entry = {
     this.el('eForm').style.display = 'none';
     this.el('eFind').value = '';
     this.el('eFind').focus();
+    this.step(1);
   },
   async save(){
     const btn = this.el('eSave');
@@ -950,8 +1067,6 @@ const Entry = {
     if (!(Utils.num(pcs) > 0)) return Utils.toast('Enter shortfall qty', 'err');
     const picked = [...this.el('eFabrics').children].filter(d => d.querySelector('.ek').checked).map(d => ({ f: APP_DATA.fabrics.find(x => x['ID'] === d.dataset.id), wt: d.querySelector('.ew').value.trim(), rem: d.querySelector('.er').value.trim() }));
     if (!picked.length) return Utils.toast('Select at least one fabric', 'err');
-    const noWt = picked.find(x => !(Utils.num(x.wt) > 0));
-    if (noWt) return Utils.toast('Enter weight for ' + noWt.f['Fabric'], 'err');
     const g = id => this.el(id).value.trim();
     const token = g('eToken').toUpperCase();
     if (!token) return Utils.toast('Enter Token #', 'err');
@@ -975,8 +1090,11 @@ const Entry = {
       APP_DATA.requests.push(...(res.requests || data));
       Utils.rememberList('reqPersons', g('ePerson'));
       this.saved.unshift(`Token ${token} · ${reason} · ${this.no} · ${pcs} pcs · ${sizes} · ${picked.map(x => `${x.f['Fabric']} (${x.wt})`).join(', ')}`);
-      this.el('eCount').textContent = `Is session mein ${this.saved.length} orders save huay`;
-      this.el('eLog').innerHTML = this.saved.slice(0, 10).map(s => `<div>✔ ${Utils.escapeHtml(s)}</div>`).join('');
+      this.el('eCount').innerHTML = `<i class="bi bi-trophy"></i> Is session mein ${this.saved.length} orders save huay`;
+      this.el('eLog').innerHTML = this.saved.slice(0, 10).map(s => `<div><i class="bi bi-check-circle-fill text-success"></i> ${Utils.escapeHtml(s)}</div>`).join('');
+      this.step(5);
+      btn.classList.add('pulse');
+      setTimeout(() => btn.classList.remove('pulse'), 500);
       Utils.toast('Saved', 'ok');
       this.next();
     } catch (e) {} finally { btn.disabled = false; }
