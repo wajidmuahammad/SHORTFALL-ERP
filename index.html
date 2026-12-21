@@ -487,25 +487,25 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
             <div><div class="label">Orders</div><div class="value" id="trTotal">0</div></div>
             <div class="icon" style="background:var(--primary-50);color:var(--primary)"><i class="bi bi-arrow-left-right"></i></div></div></div></div>
           <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
-            <div><div class="label">Transferred (kg)</div><div class="value" id="trTransferred">0</div></div>
+            <div><div class="label">Actual Order (kg)</div><div class="value" id="trTransferred">0</div></div>
             <div class="icon" style="background:var(--success-light);color:var(--success)"><i class="bi bi-truck"></i></div></div></div></div>
           <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
-            <div><div class="label">Order Consumption (kg)</div><div class="value" id="trPlanned">0</div></div>
+            <div><div class="label">Plan / Transfer (kg)</div><div class="value" id="trPlanned">0</div></div>
             <div class="icon" style="background:var(--info-light);color:var(--info)"><i class="bi bi-clipboard-data"></i></div></div></div></div>
           <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
-            <div><div class="label">Shortfall Consumption (kg)</div><div class="value" id="trBalance">0</div></div>
+            <div><div class="label">Shortfall (kg)</div><div class="value" id="trBalance">0</div></div>
             <div class="icon" style="background:var(--warning-light);color:var(--warning)"><i class="bi bi-hourglass-split"></i></div></div></div></div>
         </div>
 
         <div class="row g-3 mb-3">
-          <div class="col-md-7"><div class="card"><h6 class="mb-3">Total consumption, by customer (kg)</h6><canvas id="chartTrCustomer" height="110"></canvas></div></div>
+          <div class="col-md-7"><div class="card"><h6 class="mb-3">Actual order weight, by customer (kg)</h6><canvas id="chartTrCustomer" height="110"></canvas></div></div>
           <div class="col-md-5"><div class="card"><h6 class="mb-3">Order vs Shortfall (kg)</h6><canvas id="chartTrStatus" height="110"></canvas></div></div>
         </div>
 
         <div class="card p-0"><div class="table-wrapper">
           <table class="data-table">
             <thead><tr>
-              <th>Last Issue Date</th><th>Customer</th><th>Web Order #</th><th>Fabric</th><th>Order (kg)</th><th>Shortfall (kg)</th><th>Total Consumption (kg)</th><th>Transferred (kg)</th><th>Difference (kg)</th>
+              <th>Transfer Date</th><th>Customer</th><th>Web Order #</th><th>Fabric</th><th>Plan / Transfer (kg)</th><th>Shortfall (kg)</th><th>Actual Order (kg)</th>
             </tr></thead>
             <tbody id="trTableBody"></tbody>
           </table>
@@ -928,7 +928,7 @@ const Summary = {
 // ---------- Transfer Report: fabric issued/transferred to production vs plan ----------
 let chartTrCustomer, chartTrStatus;
 const Transfer = {
-  HEAD: ['Last Issue Date','Customer','Web Order #','Fabric','Order Consumption Kg','Shortfall Consumption Kg','Total Consumption Kg','Transferred Kg','Difference Kg'],
+  HEAD: ['Transfer Date','Customer','Web Order #','Fabric','Plan / Transfer Kg','Shortfall Kg','Actual Order Kg'],
   el(id){ return document.getElementById(id); },
   iso(d){ return d.toISOString().slice(0,10); },
   quick(range){
@@ -965,23 +965,23 @@ const Transfer = {
       const info = TransferQuick.lookup(k);
       const sf = APP_DATA.requests.filter(r => key(r) === k && r['SF Status'] !== 'Rejected').reduce((s,r) => s + Utils.num(r['Weight S-F']), 0);
       const plan = info ? info.planWeight : Math.max(...all.map(r => Utils.num(r['Mrp Planweight'])));
-      const transferred = all.reduce((s,r) => s + Utils.num(r['Issue To Transfer Kg']), 0);
+      
       const n = v => +v.toFixed(3);
       return {
         date: list.map(r => String(r['Issue Date'])).sort().pop(),
         customer: list[0]['Customer'] || (info && info.customer) || 'Unspecified',
         order: list[0]['Web Order #'], fabric: info ? info.fabricNames : list[0]['Fabric'],
-        plan: n(plan), sf: n(sf), total: n(plan + sf), transferred: n(transferred), diff: n(transferred - plan - sf) || 0
+        plan: n(plan), sf: n(sf), total: n(plan + sf)
       };
     });
   },
-  values(o){ return [o.date, o.customer, o.order, o.fabric, o.plan, o.sf, o.total, o.transferred, o.diff]; },
+  values(o){ return [o.date, o.customer, o.order, o.fabric, o.plan, o.sf, o.total]; },
   render(){
     if (!this.el('trFrom').value || !this.el('trTo').value) return this.quick('today');
     const rows = this.orders();
     const sum = f => rows.reduce((s,o) => s + o[f], 0);
     this.el('trTotal').textContent = rows.length;
-    this.el('trTransferred').textContent = sum('transferred').toFixed(2);
+    this.el('trTransferred').textContent = sum('total').toFixed(2);
     this.el('trPlanned').textContent = sum('plan').toFixed(2);
     this.el('trBalance').textContent = sum('sf').toFixed(2);
 
@@ -999,7 +999,7 @@ const Transfer = {
 
     const e = Utils.escapeHtml;
     this.el('trTableBody').innerHTML = rows.map(o => `<tr>${this.values(o).map(v => `<td>${e(String(v))}</td>`).join('')}</tr>`).join('')
-      || '<tr><td colspan="9" class="text-center text-muted py-3">No transfers recorded in this range</td></tr>';
+      || '<tr><td colspan="7" class="text-center text-muted py-3">No transfers recorded in this range</td></tr>';
   },
   export_(){
     const data = this.orders().map(o => this.values(o));
@@ -1120,9 +1120,9 @@ const TransferQuick = {
       const data = good.map(r => ({
         _new: true, 'Posted Date': r.date, 'Order Type': r.info.orderType, 'Customer': r.info.customer,
         'Web Order #': r.orderNo, 'Fabric': r.info.fabricNames, 'Uom': r.info.uom,
-        'Mrp Planweight': r.info.planWeight, 'Order Qty': r.info.actualQty,
-        'Order Status': 'Issued', 'Issue Date': r.date, 'Issue To Transfer Kg': r.info.actualWeight,
-        'Remarks': `Auto: plan ${r.info.planWeight} + shortfall ${r.info.sfWeight} = actual ${r.info.actualWeight}`
+        'Mrp Planweight': r.info.planWeight, 'Order Qty': r.info.planQty,
+        'Order Status': 'Issued', 'Issue Date': r.date, 'Issue To Transfer Kg': r.info.planWeight,
+        'Remarks': 'Auto: transfer as per plan'
       }));
       const res = await SheetSync.save('saveRequests', data);
       APP_DATA.requests.push(...(res.requests || data));
