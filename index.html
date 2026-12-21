@@ -105,6 +105,8 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 #eSizes{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(70px,1fr))}
 #eSizes input{width:100%!important;height:48px;font-size:18px}
 #eFabrics>div{border:1px solid rgba(128,128,128,.25);border-radius:10px;padding:8px 4px;margin-left:0;margin-right:0}
+#eFabrics>div:has(.ek:checked){border:2px solid #c0392b;background:rgba(192,57,43,.08)}
+#eFabrics>div:has(.ek:checked)>div:first-child::before{content:"✔ SHORTFALL";display:inline-block;background:#c0392b;color:#fff;border-radius:6px;padding:1px 8px;font-size:11px;font-weight:700;margin-right:6px}
 #eBar{position:sticky;bottom:0;z-index:5;background:#0f2e25;color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:16px}
 </style>
 </head>
@@ -224,7 +226,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         </div>
       </div>
 
-      <div class="page" id="page-entry" onkeydown="Entry.key(event)" oninput="Entry.summary()">
+      <div class="page" id="page-entry" onkeydown="Entry.key(event)" oninput="Entry.tick(event)">
         <div class="card mb-3"><div class="row g-2"><div class="col-6 col-md-3"><label class="form-label small mb-1">Date S-F</label><input class="form-control" id="eDate" type="date"></div><div class="col-6 col-md-3"><label class="form-label small mb-1">SF Type</label><input class="form-control" id="eType" list="dlSFType"></div><div class="col-6 col-md-3"><label class="form-label small mb-1">Department</label><input class="form-control" id="eDept" list="dlDept"></div><div class="col-6 col-md-3"><label class="form-label small mb-1">Requested Person</label><input class="form-control" id="ePerson" list="dlPerson"></div></div></div>
         <div class="card mb-3">
           <label class="form-label fw-semibold"><span class="step">1</span>Order number likhein, phir Enter</label>
@@ -867,10 +869,20 @@ const Entry = {
     this.el('eInfo').innerHTML = `<h5 class="mb-2">${e(this.no)} · ${e(f['Customer'])}</h5><div class="d-flex flex-wrap align-items-center gap-2">` +
       tile('<i class="bi bi-lock"></i> Order Qty', e(f['Pcs'])) + tile('<i class="bi bi-lock"></i> Order Weight', weight) + tile('Already S-F pcs', done) +
       '<button type="button" class="btn btn-primary-dark btn-lg" onclick="Entry.fullOrder()">Full Order</button></div>';
-    this.el('eFabrics').innerHTML = lines.map(l => `<div class="row g-2 align-items-center mb-2" data-id="${e(l['ID'])}"><div class="col-md-4">${e(l['Fabric'])}<div class="small text-muted">${e(l['Color'])} · ${e(l['Gsm'])} GSM · ${e(l['Uom'])}</div></div><div class="col-4 col-md-2"><div class="small text-muted"><i class="bi bi-lock"></i> Order weight</div><b>${e(l['Mrp Planweight'])}</b></div><div class="col-4 col-md-2"><input class="form-control ew" inputmode="decimal" placeholder="S-F weight"></div><div class="col-4 col-md-4"><input class="form-control er" placeholder="Remarks"></div></div>`).join('');
+    this.el('eFabrics').innerHTML = lines.map(l => `<div class="row g-2 align-items-center mb-2" data-id="${e(l['ID'])}"><div class="col-md-4"><input type="checkbox" class="form-check-input ek me-2" style="width:22px;height:22px" onchange="Entry.pick(this)">${e(l['Fabric'])}<div class="small text-muted">${e(l['Color'])} · ${e(l['Gsm'])} GSM · ${e(l['Uom'])}</div></div><div class="col-4 col-md-2"><div class="small text-muted"><i class="bi bi-lock"></i> Order weight</div><b>${e(l['Mrp Planweight'])}</b></div><div class="col-4 col-md-2"><input class="form-control ew" inputmode="decimal" placeholder="S-F weight"></div><div class="col-4 col-md-4"><input class="form-control er" placeholder="Remarks"></div></div>`).join('');
     this.el('eOther').value = this.el('ePcs').value = '';
     this.el('eForm').style.display = '';
     this.sizeBoxes();
+    this.summary();
+  },
+  // typing a weight selects the fabric; unticking clears its weight
+  tick(e){
+    if (e.target.classList.contains('ew')) e.target.closest('[data-id]').querySelector('.ek').checked = e.target.value !== '';
+    this.summary();
+  },
+  pick(box){
+    const w = box.closest('[data-id]').querySelector('.ew');
+    if (box.checked) w.focus(); else w.value = '';
     this.summary();
   },
   summary(){
@@ -883,7 +895,7 @@ const Entry = {
     this.qty = {}; this.el('eOther').value = '';
     this.sizeBoxes();
     this.el('ePcs').value = lines[0]['Pcs'];
-    [...this.el('eFabrics').children].forEach(d => d.querySelector('.ew').value = lines.find(l => l['ID'] === d.dataset.id)['Mrp Planweight']);
+    [...this.el('eFabrics').children].forEach(d => { d.querySelector('.ek').checked = true; d.querySelector('.ew').value = lines.find(l => l['ID'] === d.dataset.id)['Mrp Planweight']; });
     this.summary();
     this.el('eSave').focus();
   },
@@ -913,7 +925,7 @@ const Entry = {
     e.preventDefault();
     if (e.ctrlKey) return this.save();
     if (e.target.id === 'eFind') return this.open(e.target.value);
-    const all = [...this.el('page-entry').querySelectorAll('input')].filter(i => i.offsetParent);
+    const all = [...this.el('page-entry').querySelectorAll('input:not([type=checkbox])')].filter(i => i.offsetParent);
     const next = all[all.indexOf(e.target) + 1];
     if (next) next.focus(); else this.el('eSave').focus();
   },
@@ -929,8 +941,10 @@ const Entry = {
     const pcs = this.el('ePcs').value.trim(), other = this.el('eOther').value.trim();
     if (/[=:]/.test(other) && !this.other(other)) return Utils.toast('Write Other like 54=3, 56=4', 'err');
     if (!(Utils.num(pcs) > 0)) return Utils.toast('Enter shortfall qty', 'err');
-    const picked = [...this.el('eFabrics').children].map(d => ({ f: APP_DATA.fabrics.find(x => x['ID'] === d.dataset.id), wt: d.querySelector('.ew').value.trim(), rem: d.querySelector('.er').value.trim() })).filter(x => Utils.num(x.wt) > 0);
-    if (!picked.length) return Utils.toast('Enter weight for at least one fabric', 'err');
+    const picked = [...this.el('eFabrics').children].filter(d => d.querySelector('.ek').checked).map(d => ({ f: APP_DATA.fabrics.find(x => x['ID'] === d.dataset.id), wt: d.querySelector('.ew').value.trim(), rem: d.querySelector('.er').value.trim() }));
+    if (!picked.length) return Utils.toast('Select at least one fabric', 'err');
+    const noWt = picked.find(x => !(Utils.num(x.wt) > 0));
+    if (noWt) return Utils.toast('Enter weight for ' + noWt.f['Fabric'], 'err');
     const g = id => this.el(id).value.trim();
     const sizes = this.list().map(x => x.join('=')).join(', ') || other;
     // qty and sizes go on the first fabric line only, so totals are not doubled
@@ -946,7 +960,7 @@ const Entry = {
       const res = await SheetSync.save('saveRequests', data);
       APP_DATA.requests.push(...(res.requests || data));
       Utils.rememberList('reqPersons', g('ePerson'));
-      this.saved.unshift(`${this.no} · ${pcs} pcs · ${sizes}`);
+      this.saved.unshift(`${this.no} · ${pcs} pcs · ${sizes} · ${picked.map(x => `${x.f['Fabric']} (${x.wt})`).join(', ')}`);
       this.el('eCount').textContent = `Is session mein ${this.saved.length} orders save huay`;
       this.el('eLog').innerHTML = this.saved.slice(0, 10).map(s => `<div>✔ ${Utils.escapeHtml(s)}</div>`).join('');
       Utils.toast('Saved', 'ok');
