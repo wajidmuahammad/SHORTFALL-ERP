@@ -437,6 +437,35 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 
       <!-- ===== TRANSFER REPORT ===== -->
       <div class="page" id="page-transfer">
+
+        <div class="card mb-3">
+          <div class="e-section-title"><i class="bi bi-lightning-charge-fill"></i> Quick Add — just Date &amp; Order No</div>
+          <p class="small text-muted mb-2">Paste or upload only two columns — <b>Date</b> and <b>Order No</b> — one pair per line. The order's planned qty &amp; weight, plus its shortfall, are pulled in automatically so the actual transfer amount is worked out for you.</p>
+          <div class="row g-2">
+            <div class="col-md-7">
+              <textarea class="form-control" id="trqPaste" rows="3" placeholder="2026-12-21, 0422-1&#10;2026-12-21, 0431-2"></textarea>
+            </div>
+            <div class="col-md-5 d-flex flex-column gap-2">
+              <div class="d-flex gap-2">
+                <button class="btn btn-sm btn-ghost" onclick="document.getElementById('trqFile').click()"><i class="bi bi-upload"></i> Upload Excel/CSV</button>
+                <input type="file" id="trqFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="TransferQuick.loadFile(this.files[0])">
+              </div>
+              <button class="btn btn-sm btn-primary-dark" onclick="TransferQuick.preview()"><i class="bi bi-eye"></i> Preview</button>
+              <div class="small text-muted" id="trqFileName"></div>
+            </div>
+          </div>
+          <div class="table-wrapper mt-3" id="trqWrap" style="display:none;max-height:none">
+            <table class="data-table w-100">
+              <thead><tr><th>Date</th><th>Order No</th><th>Customer</th><th>Order Qty</th><th>Order Wt</th>
+                <th>Shortfall Pcs</th><th>Shortfall Wt</th><th>Actual Qty</th><th>Actual Wt</th><th></th></tr></thead>
+              <tbody id="trqBody"></tbody>
+            </table>
+          </div>
+          <div class="d-flex justify-content-end mt-2" id="trqSaveWrap" style="display:none">
+            <button class="btn btn-sm btn-primary-dark" id="trqSaveBtn" onclick="TransferQuick.save()"><i class="bi bi-cloud-check"></i> Save as Transfer Records</button>
+          </div>
+        </div>
+
         <div class="card mb-3">
           <div class="d-flex flex-wrap gap-2 align-items-end justify-content-between">
             <div class="d-flex flex-wrap gap-2">
@@ -967,6 +996,103 @@ const Transfer = {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Transfer Report');
     XLSX.writeFile(wb, 'transfer-report-' + this.el('trFrom').value + '_to_' + this.el('trTo').value + '.xlsx');
+  }
+};
+
+// ---------- Transfer Quick Add: paste/upload just Date + Order No, rest is worked out ----------
+const TransferQuick = {
+  rows: [],
+  el(id){ return document.getElementById(id); },
+  // accepts yyyy-mm-dd, dd/mm/yyyy, dd-mm-yyyy, or an Excel serial day number
+  parseDate(raw){
+    const s = String(raw ?? '').trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) { const [y,m,d] = s.split('-'); return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
+    let m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; // dd/mm/yyyy
+    if (/^\d+(\.\d+)?$/.test(s) && Number(s) > 20000 && Number(s) < 60000) {
+      const d = new Date(Date.UTC(1899,11,30) + Number(s) * 86400000);
+      return d.toISOString().slice(0,10);
+    }
+    const d = new Date(s);
+    return isNaN(d) ? '' : d.toISOString().slice(0,10);
+  },
+  // "date, order" / "date<TAB>order" / "date order" per line -> [[date, order], ...]
+  parsePaste(text){
+    return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+      const parts = l.split(/\t|,| {2,}/).map(p => p.trim()).filter(Boolean);
+      return [parts[0] || '', parts[1] || ''];
+    });
+  },
+  async loadFile(file){
+    if (!file) return;
+    this.el('trqFileName').textContent = file.name;
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type:'array', cellDates:false });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:true, defval:'' });
+    const pairs = rows.map(r => [r[0], r[1]]).filter(([d,o]) => String(d).trim() && String(o).trim());
+    this.el('trqPaste').value = pairs.map(([d,o]) => `${d}, ${o}`).join('\n');
+    this.el('trqFile').value = '';
+  },
+  // pulls the order's planned qty/weight and its non-rejected shortfall totals
+  lookup(orderNo){
+    const no = String(orderNo).trim().toUpperCase();
+    const lines = APP_DATA.fabrics.filter(r => String(r['Web Order #']).trim().toUpperCase() === no);
+    if (!lines.length) return null;
+    const f = lines[0];
+    const planQty = Utils.num(f['Pcs']);
+    const planWeight = lines.reduce((s,l) => s + Utils.num(l['Mrp Planweight']), 0);
+    const sf = APP_DATA.requests.filter(r => String(r['Web Order #']).trim().toUpperCase() === no && r['SF Status'] !== 'Rejected');
+    const sfPcs = sf.reduce((s,r) => s + Utils.num(r['PC S-F']), 0);
+    const sfWeight = sf.reduce((s,r) => s + Utils.num(r['Weight S-F']), 0);
+    return {
+      customer: f['Customer'], orderType: f['Order Type'], uom: f['Uom'] || 'KG',
+      fabricNames: [...new Set(lines.map(l => l['Fabric']))].join(' + '),
+      planQty, planWeight, sfPcs, sfWeight,
+      actualQty: planQty + sfPcs, actualWeight: +(planWeight + sfWeight).toFixed(3)
+    };
+  },
+  preview(){
+    const pairs = this.parsePaste(this.el('trqPaste').value);
+    const e = Utils.escapeHtml;
+    this.rows = pairs.map(([rawDate, orderNo]) => {
+      const date = this.parseDate(rawDate);
+      const info = orderNo ? this.lookup(orderNo) : null;
+      return { date, rawDate, orderNo, info, ok: !!(date && orderNo && info) };
+    });
+    this.el('trqBody').innerHTML = this.rows.map(r => {
+      if (!r.ok) {
+        const why = !r.orderNo ? 'Missing order no' : !r.date ? 'Unrecognised date: ' + e(r.rawDate) : 'Order not found in Fabric Details';
+        return `<tr class="text-danger"><td>${e(r.rawDate)}</td><td>${e(r.orderNo)}</td><td colspan="7"><i class="bi bi-exclamation-triangle"></i> ${why}</td></tr>`;
+      }
+      const i = r.info;
+      return `<tr><td>${e(r.date)}</td><td>${e(r.orderNo)}</td><td>${e(i.customer)}</td><td>${i.planQty}</td><td>${i.planWeight.toFixed(3)}</td>
+        <td>${i.sfPcs}</td><td>${i.sfWeight.toFixed(3)}</td><td class="fw-bold">${i.actualQty}</td><td class="fw-bold">${i.actualWeight}</td>
+        <td><i class="bi bi-check-circle text-success"></i></td></tr>`;
+    }).join('') || '<tr><td colspan="10" class="text-center text-muted py-3">Paste or upload some rows first</td></tr>';
+    this.el('trqWrap').style.display = '';
+    this.el('trqSaveWrap').style.display = this.rows.some(r => r.ok) ? '' : 'none';
+  },
+  async save(){
+    const good = this.rows.filter(r => r.ok);
+    if (!good.length) return;
+    const btn = this.el('trqSaveBtn');
+    btn.disabled = true;
+    try {
+      const data = good.map(r => ({
+        _new: true, 'Posted Date': r.date, 'Order Type': r.info.orderType, 'Customer': r.info.customer,
+        'Web Order #': r.orderNo, 'Fabric': r.info.fabricNames, 'Uom': r.info.uom,
+        'Mrp Planweight': r.info.planWeight, 'Order Qty': r.info.actualQty,
+        'Order Status': 'Issued', 'Issue Date': r.date, 'Issue To Transfer Kg': r.info.actualWeight,
+        'Remarks': `Auto: plan ${r.info.planWeight} + shortfall ${r.info.sfWeight} = actual ${r.info.actualWeight}`
+      }));
+      const res = await SheetSync.save('saveRequests', data);
+      APP_DATA.requests.push(...(res.requests || data));
+      Utils.toast(good.length + ' transfer record(s) saved', 'ok');
+      this.el('trqPaste').value = ''; this.el('trqWrap').style.display = 'none'; this.el('trqSaveWrap').style.display = 'none';
+      this.rows = [];
+      Transfer.render(); Dashboard.render();
+    } catch (e) {} finally { btn.disabled = false; }
   }
 };
 
