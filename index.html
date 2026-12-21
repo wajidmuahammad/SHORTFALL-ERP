@@ -293,9 +293,9 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 
         <div class="e-hero">
           <h4><i class="bi bi-magic"></i> Data Entry</h4>
-          <p>Order number daalein, baqi sab khud ba khud ready ho jayega — sirf tap karein aur save karein.</p>
+          <p>Enter the order number, everything else fills itself in — just tap and save.</p>
           <div class="e-steps" id="eStepStrip">
-            <span class="on" data-estep="1"><b>1</b>Order dhoondein</span>
+            <span class="on" data-estep="1"><b>1</b>Find order</span>
             <span data-estep="2"><b>2</b>Shortfall details</span>
             <span data-estep="3"><b>3</b>Sizes</span>
             <span data-estep="4"><b>4</b>Fabric weight</span>
@@ -304,7 +304,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         </div>
 
         <div class="card mb-3 e-quick">
-          <div class="e-section-title"><i class="bi bi-sliders"></i> Aaj ki tareekh aur team</div>
+          <div class="e-section-title"><i class="bi bi-sliders"></i> Today's date &amp; team</div>
           <div class="row g-2">
             <div class="col-6 col-md-3"><label class="form-label small mb-1">Date S-F</label><input class="form-control" id="eDate" type="date"></div>
             <div class="col-6 col-md-3"><label class="form-label small mb-1">SF Type</label><input class="form-control" id="eType" list="dlSFType"></div>
@@ -314,7 +314,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         </div>
 
         <div class="card mb-3">
-          <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Order number likhein, phir Enter</label>
+          <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Type the order number, then press Enter</label>
           <input class="form-control form-control-lg" id="eFind" list="dlOrders" autocomplete="off" placeholder="🔍  e.g. 0422-1" onchange="Entry.open(this.value)">
           <datalist id="dlOrders"></datalist>
         </div>
@@ -324,13 +324,13 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
             <div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div id="eInfo"></div>
               <select class="form-select w-auto" id="eScale" onchange="Entry.sizeBoxes()"><option value="letters">XS – 5XL</option><option value="numbers">28 – 52</option></select></div>
 
-            <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">2</span>Shortfall ki details</label>
+            <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">2</span>Shortfall details</label>
             <div class="row g-2 mb-1">
-              <div class="col-md-6"><label class="form-label small mb-1 text-muted">Token # (shortfall slip wala)</label><input class="form-control form-control-lg" id="eToken" autocomplete="off" placeholder="Token no. likhein"></div>
-              <div class="col-md-6"><label class="form-label small mb-1 text-danger fw-semibold">Shortfall Reason *</label><input class="form-control form-control-lg" id="eReason" list="dlReason" autocomplete="off" placeholder="Reason chunein ya likhein"></div>
+              <div class="col-md-6"><label class="form-label small mb-1 text-muted">Token # (from the shortfall slip)</label><input class="form-control form-control-lg" id="eToken" autocomplete="off" placeholder="Enter token no."></div>
+              <div class="col-md-6"><label class="form-label small mb-1 text-danger fw-semibold">Shortfall Reason *</label><input class="form-control form-control-lg" id="eReason" list="dlReason" autocomplete="off" placeholder="Pick or type a reason"></div>
             </div>
 
-            <label class="form-label fw-semibold d-flex align-items-center mt-3"><span class="step me-2">3</span>Sizes ki qty</label>
+            <label class="form-label fw-semibold d-flex align-items-center mt-3"><span class="step me-2">3</span>Size quantities</label>
             <div class="d-flex flex-wrap gap-2" id="eSizes" oninput="Entry.total(event)"></div>
             <div class="row g-2 mt-1">
               <div class="col-md-6"><label class="form-label small mb-1">Other size (54=3, 56=4)</label><input class="form-control" id="eOther" oninput="Entry.total(event)"></div>
@@ -339,8 +339,8 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           </div>
 
           <div class="card mb-3">
-            <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">4</span>Fabric ka weight (jo reject nahi, khali chorein)</label>
-            <p class="small text-muted mb-2"><i class="bi bi-hand-index-thumb"></i> Jis fabric ka shortfall hai usey tap karein</p>
+            <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">4</span>Fabric weight (leave blank if not rejected)</label>
+            <p class="small text-muted mb-2"><i class="bi bi-hand-index-thumb"></i> Tap the fabric that has the shortfall</p>
             <div id="eFabrics"></div>
           </div>
 
@@ -354,7 +354,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         </div>
 
         <div class="card e-log-card">
-          <h6 id="eCount"><i class="bi bi-trophy"></i> Is session mein 0 orders save huay</h6>
+          <h6 id="eCount"><i class="bi bi-trophy"></i> 0 orders saved this session</h6>
           <div id="eLog" class="small"></div>
         </div>
       </div>
@@ -1090,7 +1090,7 @@ const Entry = {
       APP_DATA.requests.push(...(res.requests || data));
       Utils.rememberList('reqPersons', g('ePerson'));
       this.saved.unshift(`Token ${token} · ${reason} · ${this.no} · ${pcs} pcs · ${sizes} · ${picked.map(x => `${x.f['Fabric']} (${x.wt})`).join(', ')}`);
-      this.el('eCount').innerHTML = `<i class="bi bi-trophy"></i> Is session mein ${this.saved.length} orders save huay`;
+      this.el('eCount').innerHTML = `<i class="bi bi-trophy"></i> ${this.saved.length} orders saved this session`;
       this.el('eLog').innerHTML = this.saved.slice(0, 10).map(s => `<div><i class="bi bi-check-circle-fill text-success"></i> ${Utils.escapeHtml(s)}</div>`).join('');
       this.step(5);
       btn.classList.add('pulse');
