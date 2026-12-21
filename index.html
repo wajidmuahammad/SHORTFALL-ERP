@@ -180,6 +180,24 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 
       <!-- ===== REQUESTS ===== -->
       <div class="page" id="page-requests">
+        <div class="card mb-3">
+          <h6 class="mb-2">Quick Shortfall Entry</h6>
+          <div class="row g-2 mb-2">
+            <div class="col-6 col-md-2"><label class="form-label small mb-1">Date S-F</label><input type="date" class="form-control form-control-sm" id="qDate"></div>
+            <div class="col-6 col-md-2"><label class="form-label small mb-1">SF Type</label><input class="form-control form-control-sm" id="qType" list="dlSFType"></div>
+            <div class="col-6 col-md-2"><label class="form-label small mb-1">Department</label><input class="form-control form-control-sm" id="qDept" list="dlDept"></div>
+            <div class="col-6 col-md-2"><label class="form-label small mb-1">Requested Person</label><input class="form-control form-control-sm" id="qPerson" list="dlPerson"></div>
+            <div class="col-md-4"><label class="form-label small mb-1">Find order</label><input class="form-control form-control-sm" id="qSearch" placeholder="Web order, customer, fabric…" oninput="Quick.render()"></div>
+          </div>
+          <div class="table-wrapper" style="max-height:360px;overflow:auto"><table class="data-table w-100">
+            <thead><tr><th>Web Order #</th><th>Customer</th><th>Fabric</th><th>Color</th><th>Gsm</th><th>Order Pcs</th><th>Already S-F</th><th>PC S-F</th><th>Weight S-F</th><th>Size</th><th>Remarks</th></tr></thead>
+            <tbody id="qBody" oninput="Quick.input(event)" onkeydown="Quick.nav(event)"></tbody>
+          </table></div>
+          <div class="d-flex justify-content-between align-items-center mt-2">
+            <span class="small text-muted" id="qCount"></span>
+            <button class="btn btn-sm btn-primary-dark" id="qSave" onclick="Quick.save()">Save All Shortfalls</button>
+          </div>
+        </div>
         <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
           <div class="d-flex flex-wrap gap-2">
             <input class="form-control form-control-sm" style="width:220px" id="reqSearch" placeholder="Search token, customer, fabric…" oninput="Requests.render()">
@@ -461,7 +479,7 @@ const SheetSync = {
       return r;
     } catch (err) { this.status('error', '⚠ ' + err.message); Utils.toast(err.message, 'err'); throw err; }
   },
-  retry(){ this.load().then(() => { Requests.render(); Dashboard.render(); Fabrics.render(); }); }
+  retry(){ this.load().then(() => { Requests.render(); Dashboard.render(); Fabrics.render(); Quick.render(); }); }
 };
 
 // ---------- Auth ----------
@@ -498,7 +516,7 @@ const Auth = {
     document.getElementById('sidebarUserName').textContent = me.name;
     document.getElementById('sidebarUserRole').textContent = me.role === 'admin' ? 'Administrator' : 'User';
     document.querySelectorAll('.admin-only').forEach(el => el.style.display = me.role === 'admin' ? '' : 'none');
-    SheetSync.load().then(() => { Requests.render(); Dashboard.render(); Fabrics.render(); });
+    SheetSync.load().then(() => { Requests.render(); Dashboard.render(); Fabrics.render(); Quick.render(); });
   },
   logout(){
     sessionStorage.removeItem('sfToken'); sessionStorage.removeItem('sfMe');
@@ -522,7 +540,7 @@ const Nav = {
     document.querySelector(`.nav-item[data-page="${page}"]`).classList.add('active');
     document.getElementById('pageTitle').textContent = document.querySelector(`.nav-item[data-page="${page}"]`).textContent.trim();
     if (page === 'dashboard') Dashboard.render();
-    if (page === 'requests') Requests.render();
+    if (page === 'requests') { Quick.render(); Requests.render(); }
     if (page === 'users') Users.render();
     if (page === 'fabrics') Fabrics.render();
     document.getElementById('sidebar').classList.remove('open');
@@ -792,6 +810,81 @@ const Fabrics = {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'fabrics');
     XLSX.writeFile(wb, 'Fabric_details-' + Utils.todayISO() + '.xlsx');
+  }
+};
+
+// ---------- Quick shortfall entry (order lines from Fabric Details) ----------
+const Quick = {
+  draft: {}, // typed values by fabric line ID, kept while searching
+  render(){
+    const date = document.getElementById('qDate');
+    if (!date.value) date.value = Utils.todayISO();
+    Utils.fillDatalist('dlPerson','reqPersons');
+    const words = document.getElementById('qSearch').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const done = {};
+    APP_DATA.requests.forEach(r => { if (r['SF Status'] !== 'Rejected') { const k = Fabrics.key(r); done[k] = (done[k]||0) + Utils.num(r['PC S-F']); } });
+    const rows = APP_DATA.fabrics.filter(f => {
+      const text = ['Web Order #','Customer','Fabric','Color'].map(k => f[k]).join(' ').toLowerCase();
+      return words.every(w => text.includes(w));
+    });
+    document.getElementById('qBody').innerHTML = rows.map(f => {
+      const d = this.draft[f['ID']] || {};
+      const box = (k, num, width) => `<td><input class="form-control form-control-sm" style="width:${width}px" data-k="${k}" ${num ? 'type="number" min="0" step="any"' : ''} value="${Utils.escapeHtml(d[k] ?? '')}"></td>`;
+      return `<tr data-id="${Utils.escapeHtml(f['ID'])}">` +
+        ['Web Order #','Customer','Fabric','Color','Gsm','Pcs'].map(k => `<td>${Utils.escapeHtml(f[k])}</td>`).join('') +
+        `<td>${done[Fabrics.key(f)] || ''}</td>` + box('pcs',1,80) + box('wt',1,100) + box('size',0,80) + box('rem',0,140) + '</tr>';
+    }).join('') || '<tr><td colspan="11" class="text-center text-muted py-3">No order lines. Add orders in Fabric Details.</td></tr>';
+    this.count();
+  },
+  input(e){
+    const i = e.target, tr = i.closest('tr'), id = tr.dataset.id;
+    const d = this.draft[id] || (this.draft[id] = {});
+    d[i.dataset.k] = i.value;
+    if (i.dataset.k === 'wt') d.manual = i.value !== '';
+    if (i.dataset.k === 'pcs' && !d.manual) {
+      // weight = plan weight per piece x shortfall pieces
+      const f = APP_DATA.fabrics.find(x => x['ID'] === id), total = Utils.num(f['Pcs']);
+      d.wt = total && Utils.num(i.value) ? (Utils.num(f['Mrp Planweight']) / total * Utils.num(i.value)).toFixed(3) : '';
+      tr.querySelector('[data-k="wt"]').value = d.wt;
+    }
+    this.count();
+  },
+  // Enter / arrow keys move to the same box in the next or previous line
+  nav(e){
+    const step = e.key === 'Enter' || e.key === 'ArrowDown' ? 'nextElementSibling' : e.key === 'ArrowUp' ? 'previousElementSibling' : '';
+    if (!step || !e.target.dataset.k) return;
+    e.preventDefault();
+    const next = e.target.closest('tr')[step];
+    if (next) { const i = next.querySelector(`[data-k="${e.target.dataset.k}"]`); i.focus(); i.select(); }
+  },
+  filled(){
+    return APP_DATA.fabrics.filter(f => { const d = this.draft[f['ID']]; return d && (Utils.num(d.pcs) > 0 || Utils.num(d.wt) > 0); });
+  },
+  count(){
+    const lines = this.filled();
+    const kg = lines.reduce((s,f) => s + Utils.num(this.draft[f['ID']].wt), 0);
+    document.getElementById('qCount').textContent = `${lines.length} shortfall line(s) ready · ${kg.toFixed(3)} weight`;
+  },
+  async save(){
+    const g = id => document.getElementById(id).value.trim();
+    const data = this.filled().map(f => {
+      const d = this.draft[f['ID']];
+      const o = { 'Token#':'', 'Order Qty': f['Pcs'], 'Order Status':'Pending', 'Date S-F': g('qDate'), 'SF Type': g('qType'),
+        'Department S-F': g('qDept'), 'Requested Person': g('qPerson'), 'SF Status':'Pending',
+        'PC S-F': d.pcs || '', 'Weight S-F': d.wt || '', 'Size S-F': d.size || '', 'Remarks': d.rem || '' };
+      ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight'].forEach(k => o[k] = f[k]);
+      return o;
+    });
+    if (!data.length) return Utils.toast('Enter PC S-F or Weight S-F in at least one line', 'err');
+    const btn = document.getElementById('qSave'); btn.disabled = true;
+    try {
+      const res = await SheetSync.save('saveRequests', data);
+      APP_DATA.requests.push(...(res.requests || data));
+      Utils.rememberList('reqPersons', g('qPerson'));
+      this.draft = {};
+      Requests.render(); Dashboard.render();
+      Utils.toast(data.length + ' shortfall(s) saved', 'ok');
+    } catch (e) {} finally { btn.disabled = false; }
   }
 };
 
