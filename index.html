@@ -247,7 +247,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
       <div class="page" id="page-requests">
         <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
           <div class="d-flex flex-wrap gap-2">
-            <input class="form-control form-control-sm" style="width:220px" id="reqSearch" placeholder="Search token, customer, fabric…" oninput="Requests.render()">
+            <input class="form-control form-control-sm" style="width:220px" id="reqSearch" placeholder="Search token, customer, fabric…" oninput="later(() => Requests.render())">
             <select class="form-select form-select-sm" style="width:150px" id="reqStatusFilter" onchange="Requests.render()">
               <option value="">All statuses</option>
               <option value="Pending">Pending</option>
@@ -294,7 +294,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 
         <div class="card mb-3">
           <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Type the order number or PO, then press Tab or Enter</label>
-          <input class="form-control form-control-lg" id="eFind" list="dlOrders" autocomplete="off" placeholder="🔍  e.g. 0422-1 or PO number" onchange="if (this.value.trim().toUpperCase() !== Entry.no.toUpperCase()) Entry.open(this.value)">
+          <input class="form-control form-control-lg" id="eFind" list="dlOrders" oninput="later(() => Entry.suggest())" autocomplete="off" placeholder="🔍  e.g. 0422-1 or PO number" onchange="if (this.value.trim().toUpperCase() !== Entry.no.toUpperCase()) Entry.open(this.value)">
           <datalist id="dlOrders"></datalist>
         </div>
 
@@ -350,7 +350,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
       <!-- ===== FABRIC DETAILS ===== -->
       <div class="page" id="page-fabrics">
         <div class="d-flex flex-wrap gap-2 justify-content-between mb-3">
-          <input class="form-control form-control-sm" style="width:240px" id="fabSearch" placeholder="Search order, customer, fabric…" oninput="Fabrics.render()">
+          <input class="form-control form-control-sm" style="width:240px" id="fabSearch" placeholder="Search order, customer, fabric…" oninput="later(() => Fabrics.render())">
           <div class="d-flex flex-wrap gap-2">
             <button class="btn btn-sm btn-ghost" onclick="document.getElementById('fabFile').click()"><i class="bi bi-upload"></i> Upload Excel</button>
             <input type="file" id="fabFile" accept=".xlsx,.xls" style="display:none" onchange="Fabrics.import_(this)">
@@ -817,6 +817,47 @@ const Nav = {
   }
 };
 
+// ---------- Rows grouped by order, so no screen rescans all data for every order ----------
+const Idx = {
+  cache: {},
+  get(name, order){
+    let map = this.cache[name];
+    if (!map) {
+      map = this.cache[name] = new Map();
+      APP_DATA[name].forEach(r => { const k = String(r['Web Order #'] || '').trim().toUpperCase(); if (!map.has(k)) map.set(k, []); map.get(k).push(r); });
+      // rebuilt after the current task, so edits and deletes are always picked up
+      setTimeout(() => delete this.cache[name]);
+    }
+    return order === undefined ? map : map.get(String(order).trim().toUpperCase()) || [];
+  }
+};
+// runs a search only after typing pauses
+let typingTimer;
+const later = fn => { clearTimeout(typingTimer); typingTimer = setTimeout(fn, 300); };
+
+// ---------- Pages for big tables ----------
+const Pager = {
+  size: 100, at: {}, sig: {},
+  // returns the items of the current page; a changed search goes back to page 1
+  slice(key, list, sig, tbodyId, redraw){
+    if (this.sig[key] !== sig) { this.sig[key] = sig; this.at[key] = 0; }
+    const pages = Math.max(1, Math.ceil(list.length / this.size));
+    const p = this.at[key] = Math.min(this.at[key] || 0, pages - 1);
+    let bar = document.getElementById(key + '-pager');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = key + '-pager';
+      bar.className = 'd-flex justify-content-end align-items-center gap-2 p-2';
+      const body = document.getElementById(tbodyId);
+      (body.closest('.card') || body.closest('table').parentElement).appendChild(bar);
+    }
+    bar.innerHTML = `<span class="small text-muted">Page ${p + 1} of ${pages} (${list.length} total)</span><button class="btn btn-sm btn-ghost" ${p ? '' : 'disabled'}>Previous</button><button class="btn btn-sm btn-ghost" ${p < pages - 1 ? '' : 'disabled'}>Next</button>`;
+    const [prev, next] = bar.querySelectorAll('button');
+    prev.onclick = () => { this.at[key]--; redraw(); };
+    next.onclick = () => { this.at[key]++; redraw(); };
+    return list.slice(p * this.size, (p + 1) * this.size);
+  }
+};
+
 // ---------- Dashboard ----------
 let chartDept, chartReason;
 // ---------- Order comparison: transfer (plan) vs shortfall vs actual use ----------
@@ -826,13 +867,14 @@ const Compare = {
   isTransfer(r){ return Utils.num(r['Issue To Transfer Kg']) > 0 && !Utils.num(r['Weight S-F']) && !Utils.num(r['PC S-F']) && !r['SF Type'] && !r['SF Reason']; },
   status(r){ return this.isTransfer(r) ? 'Transfer Done' : (r['SF Status'] || 'Pending'); },
   // null until the order is fed in the transfer report
-  of(orderNo){
+  of(orderNo, group){
+    const src = group || Idx.get('requests', k);
     const k = String(orderNo || '').trim().toUpperCase();
-    const t = k ? APP_DATA.requests.filter(r => this.key(r) === k && r['Issue Date'] && Utils.num(r['Issue To Transfer Kg']) > 0) : [];
+    const t = k ? src.filter(r => this.key(r) === k && r['Issue Date'] && Utils.num(r['Issue To Transfer Kg']) > 0) : [];
     if (!t.length) return null;
     const info = TransferQuick.lookup(k);
     const used = info ? info.planWeight : Math.max(...t.map(r => Utils.num(r['Mrp Planweight'])));
-    const sf = APP_DATA.requests.filter(r => this.key(r) === k && r['SF Status'] !== 'Rejected').reduce((s,r) => s + Utils.num(r['Weight S-F']), 0);
+    const sf = src.filter(r => this.key(r) === k && r['SF Status'] !== 'Rejected').reduce((s,r) => s + Utils.num(r['Weight S-F']), 0);
     return { date: t.map(r => String(r['Issue Date'])).sort().pop(), used: +used.toFixed(3), sf: +sf.toFixed(3), actual: +(used + sf).toFixed(3) };
   },
   cells(r){ const c = this.of(r['Web Order #']); return c ? [c.date, c.used, c.actual] : ['', '', '']; },
@@ -846,13 +888,15 @@ const Compare = {
     const e = Utils.escapeHtml, count = {};
     APP_DATA.requests.filter(r => this.isTransfer(r)).forEach(r => count[this.key(r)] = (count[this.key(r)] || 0) + 1);
     const dup = Object.keys(count).filter(k => count[k] > 1);
-    const body = [...list].sort((a,b) => b.sf - a.sf).map(c => `<tr><td>${e(c.order)}</td><td>${e(c.date)}</td><td>${c.used}</td><td>${c.sf}</td><td>${c.actual}</td><td>${c.used ? (c.sf / c.used * 100).toFixed(1) + '%' : '-'}</td></tr>`).join('');
+    const body = [...list].sort((a,b) => b.sf - a.sf).slice(0, 100).map(c => `<tr><td>${e(c.order)}</td><td>${e(c.date)}</td><td>${c.used}</td><td>${c.sf}</td><td>${c.actual}</td><td>${c.used ? (c.sf / c.used * 100).toFixed(1) + '%' : '-'}</td></tr>`).join('');
     return (dup.length ? `<div class="alert alert-warning mt-3 mb-0">Duplicate transfer records (counted once): ${e(dup.join(', '))}</div>` : '') +
       (body ? `<div class="table-wrapper mt-3" style="max-height:320px"><table class="data-table w-100"><thead><tr><th>Order</th><th>Transfer Date</th><th>Transfer Utilized</th><th>Shortfall</th><th>Actual Use</th><th>Shortfall %</th></tr></thead><tbody>${body}</tbody></table></div>` : '');
   },
   // totals strip; each order is counted once however many rows it has
   totals(pageId, rows){
-    const list = [...new Set(rows.map(r => this.key(r)))].map(k => { const c = this.of(k); return c && { order: k, ...c }; }).filter(Boolean);
+    const byOrder = new Map();
+    APP_DATA.requests.forEach(r => { const k = this.key(r); if (!byOrder.has(k)) byOrder.set(k, []); byOrder.get(k).push(r); });
+    const list = [...new Set(rows.map(r => this.key(r)))].map(k => { const c = this.of(k, byOrder.get(k) || []); return c && { order: k, ...c }; }).filter(Boolean);
     const sum = f => list.reduce((s,c) => s + c[f], 0).toFixed(2);
     let box = document.getElementById(pageId + '-compare');
     if (!box) {
@@ -959,7 +1003,7 @@ const Summary = {
       || '<tr><td colspan="4" class="text-center text-muted py-3">No shortfall data in this range</td></tr>';
 
     const badgeClass = { Pending:'badge-pending', Approved:'badge-approved', Issued:'badge-issued', Rejected:'badge-rejected' };
-    this.el('sumTableBody').innerHTML = rows.map(r => {
+    this.el('sumTableBody').innerHTML = Pager.slice('sum', rows, this.el('sumFrom').value + this.el('sumTo').value, 'sumTableBody', () => this.render()).map(r => {
       const status = r['SF Status'] || 'Pending';
       return `<tr><td>${e(r['Token#'])}</td><td>${e(r['Date S-F'])}</td><td>${e(r['Customer'])}</td><td>${e(r['Web Order #'])}</td>
         <td>${e(r['Fabric'])}</td><td>${e(Compare.cells(r)[0])}</td><td>${Compare.cells(r)[1]}</td><td>${e(r['Weight S-F'])}</td><td>${e(r['PC S-F'])}</td><td>${e(r['SF Type'])}</td>
@@ -1012,9 +1056,9 @@ const Transfer = {
     const inRange = new Map();
     this.filtered().forEach(r => { const k = key(r) || r['Token#']; if (!inRange.has(k)) inRange.set(k, []); inRange.get(k).push(r); });
     return [...inRange].map(([k, list]) => {
-      const all = APP_DATA.requests.filter(r => (key(r) || r['Token#']) === k && Utils.num(r['Issue To Transfer Kg']) > 0);
+      const all = (Idx.get('requests', k).length ? Idx.get('requests', k) : list).filter(r => Utils.num(r['Issue To Transfer Kg']) > 0);
       const info = TransferQuick.lookup(k);
-      const sf = APP_DATA.requests.filter(r => key(r) === k && r['SF Status'] !== 'Rejected').reduce((s,r) => s + Utils.num(r['Weight S-F']), 0);
+      const sf = Idx.get('requests', k).filter(r => r['SF Status'] !== 'Rejected').reduce((s,r) => s + Utils.num(r['Weight S-F']), 0);
       const plan = info ? info.planWeight : Math.max(...all.map(r => Utils.num(r['Mrp Planweight'])));
       
       const n = v => +v.toFixed(3);
@@ -1049,7 +1093,7 @@ const Transfer = {
       data:{ labels:['Order','Shortfall'], datasets:[{ data:[+sum('plan').toFixed(2), +sum('sf').toFixed(2)], backgroundColor:['#1B4D3E','#F57F17'] }] } });
 
     const e = Utils.escapeHtml;
-    this.el('trTableBody').innerHTML = rows.map(o => `<tr>${this.values(o).map(v => `<td>${e(String(v))}</td>`).join('')}</tr>`).join('')
+    this.el('trTableBody').innerHTML = Pager.slice('tr', rows, this.el('trFrom').value + this.el('trTo').value, 'trTableBody', () => this.render()).map(o => `<tr>${this.values(o).map(v => `<td>${e(String(v))}</td>`).join('')}</tr>`).join('')
       || '<tr><td colspan="7" class="text-center text-muted py-3">No transfers recorded in this range</td></tr>';
   },
   export_(){
@@ -1107,7 +1151,9 @@ const TransferQuick = {
   },
   // exact order no first, then ignoring spaces, dashes and case
   findOrder(text){
-    const all = [...new Set(APP_DATA.fabrics.map(r => String(r['Web Order #']).trim()).filter(Boolean))];
+    const hit = Idx.get('fabrics', text)[0];
+    if (hit) return String(hit['Web Order #']).trim();
+    const all = [...Idx.get('fabrics').keys()].filter(Boolean);
     const flat = v => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const exact = all.find(o => o.toUpperCase() === text.toUpperCase());
     if (exact) return exact;
@@ -1126,12 +1172,12 @@ const TransferQuick = {
   // pulls the order's planned qty/weight and its non-rejected shortfall totals
   lookup(orderNo){
     const no = String(orderNo).trim().toUpperCase();
-    const lines = APP_DATA.fabrics.filter(r => String(r['Web Order #']).trim().toUpperCase() === no);
+    const lines = Idx.get('fabrics', no);
     if (!lines.length) return null;
     const f = lines[0];
     const planQty = Utils.num(f['Pcs']);
     const planWeight = lines.reduce((s,l) => s + Utils.num(l['Mrp Planweight']), 0);
-    const sf = APP_DATA.requests.filter(r => String(r['Web Order #']).trim().toUpperCase() === no && r['SF Status'] !== 'Rejected');
+    const sf = Idx.get('requests', no).filter(r => r['SF Status'] !== 'Rejected');
     const sfPcs = sf.reduce((s,r) => s + Utils.num(r['PC S-F']), 0);
     const sfWeight = sf.reduce((s,r) => s + Utils.num(r['Weight S-F']), 0);
     return {
@@ -1284,7 +1330,7 @@ const Requests = {
       return ['Token#','Customer','Fabric','Web Order #','Requested Person','SF Reason'].some(k => String(r[k]||'').toLowerCase().includes(q));
     }).sort((a,b) => String(b['Timestamp']||'').localeCompare(String(a['Timestamp']||'')));
 
-    document.getElementById('reqTableBody').innerHTML = rows.map(r => {
+    document.getElementById('reqTableBody').innerHTML = Pager.slice('req', rows, q + '|' + statusF, 'reqTableBody', () => this.render()).map(r => {
       const status = Compare.status(r);
       const badgeClass = { Pending:'badge-pending', Approved:'badge-approved', Issued:'badge-issued', Rejected:'badge-rejected', 'Transfer Done':'badge-approved' }[status] || 'badge-pending';
       const actions = `
@@ -1333,7 +1379,7 @@ const Fabrics = {
   // a line is a duplicate only when Web Order #, Fabric, Color AND Weight all match; any one different = a new line
   key(r){ return [this.flat(r['Web Order #']), ...['Fabric','Color'].map(k => String(r[k] ?? '').replace(/\s+/g,' ').trim().toUpperCase()), Utils.num(r['Mrp Planweight']).toFixed(3)].join('|'); },
   flat(no){ return String(no).toUpperCase().replace(/[^A-Z0-9]/g, ''); },
-  orderRows(no){ const n = String(no).trim().toUpperCase(); return APP_DATA.fabrics.filter(r => String(r['Web Order #']).trim().toUpperCase() === n); },
+  orderRows(no){ return Idx.get('fabrics', no).slice(); },
   knownSet(){ return new Set(APP_DATA.fabrics.map(r => this.flat(r['Web Order #']))); },
   render(){
     const q = document.getElementById('fabSearch').value.toLowerCase();
@@ -1347,17 +1393,21 @@ const Fabrics = {
     let kg = 0, pcs = 0, lines = 0, html = '';
     const hide = Auth.me && Auth.me.role === 'admin' ? '' : 'display:none';
     const headA = this.HEAD.slice(0, 4), headB = this.HEAD.slice(4, -1); // split either side of Web Order # so PO can sit between them
-    [...groups].sort((a,b) => String(b[1][0]['Posted Date']).localeCompare(String(a[1][0]['Posted Date']))).forEach(([no, rows]) => {
+    const sorted = [...groups].sort((a,b) => String(b[1][0]['Posted Date']).localeCompare(String(a[1][0]['Posted Date'])));
+    sorted.forEach(([, rows]) => {
+      rows.forEach(r => { kg += Utils.num(r['Mrp Planweight']); lines++; });
+      pcs += Math.max(0, ...rows.map(r => Utils.num(r['Pcs'])));
+    });
+    Pager.slice('fab', sorted, q, 'fabBody', () => this.render()).forEach(([no, rows]) => {
       let w = 0, p = 0;
       rows.forEach((r, i) => {
-        w += Utils.num(r['Mrp Planweight']); p = Math.max(p, Utils.num(r['Pcs'])); lines++;
+        w += Utils.num(r['Mrp Planweight']); p = Math.max(p, Utils.num(r['Pcs']));
         html += `<tr><td style="${hide}"><button class="btn btn-sm btn-ghost" style="color:var(--danger)" title="Delete row" data-id="${Utils.escapeHtml(r['ID'])}" onclick="Fabrics.delete_(this.dataset.id)"><i class="bi bi-trash"></i></button></td>` + headA.map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('')
           + (i ? '' : `<td rowspan="${rows.length}">${PO.cell(no)}</td>`)
           + headB.map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('')
           + (i ? '' : `<td rowspan="${rows.length}">${Utils.escapeHtml(r['Pcs'])}</td>`) +
           `<td>${i ? '' : `<button class="btn btn-sm btn-ghost" title="Edit order" data-order="${Utils.escapeHtml(no)}" onclick="Fabrics.open(this.dataset.order)"><i class="bi bi-pencil"></i></button>`}</td></tr>`;
       });
-      kg += w; pcs += p;
       if (rows.length > 1) html += `<tr class="fw-semibold"><td style="${hide}"></td><td colspan="9" class="text-end">${Utils.escapeHtml(no)} total</td><td>${w.toFixed(3)}</td><td></td><td></td></tr>`;
     });
     document.getElementById('fabBody').innerHTML = html || '<tr><td colspan="13" class="text-center text-muted py-4">No orders yet. Upload an Excel file or add a new order.</td></tr>';
@@ -1577,12 +1627,19 @@ const Entry = {
     if (!this.el('eDate').value) this.el('eDate').value = Utils.todayISO();
     Utils.fillDatalist('dlPerson','reqPersons');
     Utils.fillDatalist('dlSFType','sfTypes'); Utils.fillDatalist('dlDept','sfDepts'); Utils.fillDatalist('dlReason','sfReasons');
-    // shows both the Web Order # and its PO (if matched) in the suggestion list, and lets typing either one find it
-    const orders = new Map(APP_DATA.fabrics.map(f => [String(f['Web Order #']), f['Customer']]));
-    this.el('dlOrders').innerHTML = [...orders].map(([n,c]) => {
-      const po = PO.map[Fabrics.flat(n)];
-      return `<option value="${Utils.escapeHtml(n)}">${Utils.escapeHtml(n)} — ${Utils.escapeHtml(c)}${po ? ' — PO: ' + Utils.escapeHtml(po) : ''}</option>`;
-    }).join('');
+    this.suggest();
+  },
+  // only 50 matching orders are listed; thousands of options would freeze the browser
+  suggest(){
+    const q = this.el('eFind').value.trim().toUpperCase(), found = [];
+    for (const lines of Idx.get('fabrics').values()) {
+      const n = String(lines[0]['Web Order #']), po = PO.map[Fabrics.flat(n)] || '';
+      if (q && !n.toUpperCase().includes(q) && !String(po).toUpperCase().includes(q)) continue;
+      const e = Utils.escapeHtml;
+      found.push(`<option value="${e(n)}">${e(n)} — ${e(lines[0]['Customer'])}${po ? ' — PO: ' + e(po) : ''}</option>`);
+      if (found.length === 50) break;
+    }
+    this.el('dlOrders').innerHTML = found.join('');
   },
   // lights up the little step pills in the hero banner
   step(n){
