@@ -9,8 +9,8 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script defer \1/dist/chart.umd.min.js"></script>
+<script defer \1/dist/xlsx.full.min.js"></script>
 <style>
 :root{
   --primary:#1B4D3E; --primary-light:#2D6B58; --primary-dark:#0F2E24;
@@ -166,6 +166,10 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 #eLog{display:flex;flex-direction:column;gap:.4rem;margin-top:.6rem;max-height:220px;overflow:auto}
 #eLog>div{background:var(--success-light);color:var(--grey-800);border-radius:10px;padding:.45rem .7rem;font-size:.78rem;
   border-left:3px solid var(--success)}
+
+/* light polish, same layout */
+#page-entry input,#page-entry .btn{transition:border-color .1s,box-shadow .1s,background-color .1s}
+#eQueue{color:var(--primary-dark);text-align:right}
 
 @media (max-width:576px){
   #page-entry .e-hero{padding:1rem 1.1rem}
@@ -345,6 +349,13 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           </div>
         </div>
 
+        <details class="card mb-2"><summary class="fw-bold">⚡ Bulk entry: Excel se hazaron lines paste karein</summary>
+          <div class="small text-muted my-1">Columns: Token, Order, Reason, Pcs ya S=2,M=3, Weight, Fabric (aik fabric ho to khali). Date aur team upar wali lagegi.</div>
+          <textarea class="form-control" id="eBulk" rows="6" wrap="off"></textarea>
+          <button type="button" class="btn btn-primary-dark mt-2" onclick="Entry.bulk()">Sab save karein</button>
+          <div id="eBulkMsg" class="small mt-1"></div>
+        </details>
+        <div id="eQueue" class="small fw-bold mb-2"></div>
         <div class="card e-log-card">
           <h6 id="eCount"><i class="bi bi-trophy"></i> 0 orders saved this session</h6>
           <div id="eLog" class="small"></div>
@@ -642,7 +653,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 
 <div class="toast-wrap" id="toastWrap"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script defer \1/bootstrap.bundle.min.js"></script>
 <script>
 // ======================================================================
 // CONFIG — set this to your deployed Apps Script Web App URL
@@ -731,7 +742,7 @@ const Store = {
   get(){ return this.run('readonly', s => s.get('data')); },
   keep(){
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.run('readwrite', s => s.put({ requests: APP_DATA.requests, fabrics: APP_DATA.fabrics, po: APP_DATA.po }, 'data')), 1500);
+    this.timer = setTimeout(() => this.run('readwrite', s => s.put({ rev: SheetSync.rev, requests: APP_DATA.requests, fabrics: APP_DATA.fabrics, po: APP_DATA.po }, 'data')), 1500);
   },
   clear(){ clearTimeout(this.timer); return this.run('readwrite', s => s.delete('data')); }
 };
@@ -770,17 +781,20 @@ const SheetSync = {
     this.status('busy');
     if (!this.on) {
       const old = await Store.get();
-      if (old) { Object.assign(APP_DATA, old); PO.rebuild(); refreshPage(); }
+      if (old) { this.rev = old.rev; Object.assign(APP_DATA, { requests: old.requests, fabrics: old.fabrics, po: old.po }); this.cached = true; PO.rebuild(); refreshPage(); }
     }
     try {
       const before = this.writes;
-      const r = await this.call('load');
+      const r = await this.call('load', { rev: this.cached || this.on ? this.rev : '' });
       // something was saved while loading: fetch again so it is not overwritten
       if (this.pending || before !== this.writes) { await new Promise(done => setTimeout(done, 1500)); return this.load(); }
-      APP_DATA.requests = r.requests || [];
-      APP_DATA.fabrics = r.fabrics || [];
-      APP_DATA.po = r.po || [];
-      PO.rebuild();
+      if (!r.same) {
+        APP_DATA.requests = r.requests || [];
+        APP_DATA.fabrics = r.fabrics || [];
+        APP_DATA.po = r.po || [];
+      }
+      this.rev = r.rev;
+      Queue.merge(); PO.rebuild();
       this.on = true; this.status('ok'); Store.keep();
     } catch (err) { this.status('error', '⚠ ' + err.message); }
   },
@@ -797,6 +811,56 @@ const SheetSync = {
   },
   retry(){ this.load().then(refreshPage); }
 };
+
+// ---------- Save queue: screen moves on at once, the sheet is written in batches ----------
+const Queue = {
+  busy: false,
+  key(){ return 'sfQueue_' + (Auth.me ? Auth.me.username || Auth.me.name : ''); },
+  all(){ return JSON.parse(localStorage.getItem(this.key()) || '[]'); },
+  put(list){ localStorage.setItem(this.key(), JSON.stringify(list)); this.show(); },
+  session: new Map(),
+  add(items){ items.forEach(i => i.rows.forEach(r => this.session.set(r['Token#'], r))); this.put(this.all().concat(items)); APP_DATA.requests.push(...items.flatMap(i => i.rows)); Idx.cache = {}; this.flush(); },
+  merge(){
+    const server = new Set(APP_DATA.requests.map(r => r['Token#']));
+    this.session.forEach((r, t) => { if (!server.has(t)) APP_DATA.requests.push(r); });
+    const have = new Set(APP_DATA.requests.map(r => r['Token#']));
+    this.all().filter(i => !i.error).forEach(i => APP_DATA.requests.push(...i.rows.filter(r => !have.has(r['Token#']))));
+  },
+  show(){
+    const list = this.all(), bad = list.filter(i => i.error), e = Utils.escapeHtml;
+    document.getElementById('eQueue').innerHTML = (list.length - bad.length ? `⏳ ${list.length - bad.length} sheet par ja rahi hain` : '✅ Sab sheet par save') +
+      (bad.length ? `<div class="text-danger">${bad.map(i => `Token ${e(i.token)}: ${e(i.error)}`).join('<br>')}<br><button class="btn btn-sm btn-outline-danger" onclick="Queue.drop()">Ye list saaf karein</button></div>` : '');
+  },
+  drop(){ if (confirm('Fail entries hata dein? Pehle token note kar lein.')) this.put(this.all().filter(i => !i.error)); },
+  async flush(){
+    if (this.busy || !Auth.creds.token) return;
+    this.busy = true;
+    try {
+      let single = 0;
+      for (;;) {
+        const wait = this.all().filter(i => !i.error);
+        if (!wait.length) break;
+        const batch = wait.slice(0, single > 0 ? 1 : 200), ids = new Set(batch.map(i => i.id));
+        SheetSync.status('busy');
+        try {
+          await SheetSync.call('saveRequests', batch.flatMap(i => i.rows));
+          this.put(this.all().filter(i => !ids.has(i.id)));
+          SheetSync.status('ok'); Store.keep(); single--;
+        } catch (err) {
+          if (!/already/i.test(err.message)) throw err;
+          if (batch.length > 1) { single = batch.length; continue; }
+          batch[0].rows.forEach(r => this.session.delete(r['Token#']));
+          this.put(this.all().map(i => ids.has(i.id) ? { ...i, error: err.message } : i));
+          APP_DATA.requests = APP_DATA.requests.filter(r => !batch[0].rows.some(x => x['Token#'] === r['Token#'] && x['Date S-F'] === r['Date S-F'] && r._new));
+          Idx.cache = {}; single--;
+        }
+      }
+    } catch (err) { SheetSync.status('error', '⚠ ' + err.message); setTimeout(() => this.flush(), 10000); }
+    finally { this.busy = false; }
+  }
+};
+addEventListener('online', () => Queue.flush());
+addEventListener('beforeunload', e => { if (Auth.me && Queue.all().some(i => !i.error)) e.preventDefault(); });
 
 // ---------- Auth ----------
 const Auth = {
@@ -833,6 +897,7 @@ const Auth = {
     document.getElementById('sidebarUserRole').textContent = me.role === 'admin' ? 'Administrator' : 'User';
     document.querySelectorAll('.admin-only').forEach(el => el.style.display = me.role === 'admin' ? '' : 'none');
     SheetSync.load().then(refreshPage);
+    Queue.show(); Queue.flush();
   },
   logout(){
     sessionStorage.removeItem('sfToken'); sessionStorage.removeItem('sfMe');
@@ -1908,6 +1973,7 @@ const Entry = {
     }
     if (e.key === 'Enter' && e.target.tagName === 'BUTTON') return;
     const t = e.target, back = e.shiftKey;
+    if (t.id === 'eBulk') return;
     // a newly typed order is opened first; open() then moves to SF Type
     if (t.id === 'eFind' && !back && t.value.trim() && (e.key === 'Enter' || t.value.trim().toUpperCase() !== this.no.toUpperCase())) {
       e.preventDefault();
@@ -1949,11 +2015,8 @@ const Entry = {
       ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight'].forEach(k => row[k] = x.f[k]);
       return row;
     });
-    btn.disabled = true;
     try {
-      const res = await SheetSync.save('saveRequests', data);
-      APP_DATA.requests.push(...(res.requests || data));
-      Idx.cache = {};
+      Queue.add([{ id: Date.now() + token, token, rows: data }]);
       Utils.rememberList('reqPersons', g('ePerson'));
       Utils.rememberList('sfTypes', g('eType'));
       Utils.rememberList('sfDepts', g('eDept'));
@@ -1966,7 +2029,33 @@ const Entry = {
       setTimeout(() => btn.classList.remove('pulse'), 500);
       Utils.toast('Saved', 'ok');
       this.next();
-    } catch (e) {} finally { btn.disabled = false; }
+    } catch (e) { Utils.toast('Save nahi hua: ' + e.message, 'err'); }
+  },
+  // Excel lines: Token, Order, Reason, Pcs or sizes, Weight, Fabric
+  bulk(){
+    const box = this.el('eBulk'), g = id => this.el(id).value.trim();
+    const used = new Set(APP_DATA.requests.map(r => String(r['Token#']).toUpperCase().replace(/-\d+$/, '')));
+    APP_DATA.requests.forEach(r => used.add(String(r['Token#']).toUpperCase()));
+    const items = [], bad = [], errors = [];
+    box.value.split('\n').forEach((line, n) => {
+      if (!line.trim()) return;
+      const [token, order, reason, qty, wt, fab] = line.split('\t').concat(Array(6).fill('')).map(v => v.trim());
+      const T = token.toUpperCase(), lines = Idx.get('fabrics', order);
+      const hits = fab ? lines.filter(l => String(l['Fabric']).toUpperCase().includes(fab.toUpperCase())) : lines;
+      const sizes = /[=:]/.test(qty) ? this.other(qty) : null;
+      const pcs = sizes ? sizes.reduce((a, x) => a + x[1], 0) : Number(qty);
+      const err = !T || T.startsWith('SF-') ? 'token ghalat' : used.has(T) ? 'token pehle se hai' : !lines.length ? 'order nahi mila' :
+        hits.length !== 1 ? 'fabric ka naam likhein' : !reason ? 'reason khali' : !(pcs > 0) ? 'qty ghalat' : wt && isNaN(Number(wt)) ? 'weight ghalat' : '';
+      if (err) { bad.push(line); errors.push(`Line ${n + 1}: ${err}`); return; }
+      used.add(T);
+      const f = hits[0], row = { 'Token#': T, _new: true, 'SF Reason': reason, 'Order Qty': f['Pcs'], 'PC S-F': String(pcs), 'Size S-F': sizes ? sizes.map(x => x.join('=')).join(', ') : qty,
+        'Weight S-F': wt, 'Remarks': '', 'Order Status': 'Pending', 'SF Status': 'Pending', 'Date S-F': g('eDate'), 'SF Type': g('eType'), 'Department S-F': g('eDept'), 'Requested Person': g('ePerson') };
+      ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight'].forEach(k => row[k] = f[k]);
+      items.push({ id: n + '-' + Date.now() + T, token: T, rows: [row] });
+    });
+    if (items.length) { try { Queue.add(items); } catch (e) { return Utils.toast('Browser memory full, thori lines paste karein', 'err'); } }
+    box.value = bad.join('\n');
+    this.el('eBulkMsg').textContent = `${items.length} save, ${bad.length} ghalat. ${errors.slice(0, 15).join(' | ')}`;
   }
 };
 
