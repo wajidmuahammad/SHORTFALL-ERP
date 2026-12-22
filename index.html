@@ -884,6 +884,28 @@ const Idx = {
 let typingTimer;
 const later = fn => { clearTimeout(typingTimer); typingTimer = setTimeout(fn, 300); };
 
+// ---------- One GSM per fabric: the one used by the most orders ----------
+const Gsm = {
+  name(f){ return String(f || '').replace(/\s+/g, ' ').trim().toUpperCase(); },
+  common(fabric){
+    if (!this.map) {
+      const seen = {};
+      APP_DATA.fabrics.forEach(r => {
+        const f = this.name(r['Fabric']), g = String(r['Gsm'] ?? '').trim();
+        if (f && g) ((seen[f] ||= {})[g] ||= new Set()).add(Fabrics.flat(r['Web Order #']));
+      });
+      this.map = new Map(Object.entries(seen).map(([f, list]) => [f, Object.entries(list).sort((a,b) => b[1].size - a[1].size)[0][0]]));
+      setTimeout(() => this.map = null); // rebuilt after the current task, so edits are picked up
+    }
+    return this.map.get(this.name(fabric)) || '';
+  },
+  // for a whole order: its heaviest fabric decides
+  order(orderNo, fallback){
+    const main = [...Idx.get('fabrics', orderNo)].sort((a,b) => Utils.num(b['Mrp Planweight']) - Utils.num(a['Mrp Planweight']))[0];
+    return (main && (this.common(main['Fabric']) || main['Gsm'])) || String(fallback || '').split(/ \+ |, /)[0];
+  }
+};
+
 // ---------- Pages for big tables ----------
 const Pager = {
   size: 100, at: {}, sig: {},
@@ -1235,7 +1257,7 @@ const TransferQuick = {
       fabricNames: [...new Set(lines.map(l => l['Fabric']))].join(' + '),
       planQty, planWeight, sfPcs, sfWeight,
       color: [...new Set(lines.map(l => l['Color']).filter(Boolean))].join(' + '),
-      gsm: [...new Set(lines.map(l => l['Gsm']).filter(Boolean))].join(' + '),
+      gsm: Gsm.order(no, ''),
       actualQty: planQty + sfPcs, actualWeight: +(planWeight + sfWeight).toFixed(3)
     };
   },
@@ -1433,7 +1455,7 @@ const Requests = {
       return `<tr><td style="${isAdmin ? '' : 'display:none'}"><button class="btn btn-sm btn-ghost" style="color:var(--danger)" data-key="${e(k)}" onclick="Requests.deleteOrder(this.dataset.key)" title="Delete order"><i class="bi bi-trash"></i></button></td>
         <td class="fw-semibold">${list.length > 1 ? list.length + ' entries' : e(list[0]['Token#'])}</td>
         <td>${e(list.map(r => String(r['Posted Date'] || '')).sort().pop())}</td>
-        ${['Order Type','Customer','Web Order #','Fabric','Color','Gsm'].map(f => `<td>${join(list, f)}</td>`).join('')}
+        ${['Order Type','Customer','Web Order #','Fabric','Color'].map(f => `<td>${join(list, f)}</td>`).join('')}<td>${e(Gsm.order(k, list.map(r => r['Gsm']).find(Boolean)))}</td>
         <td>${c ? e(c.date) : ''}</td><td>${c ? c.used : ''}</td><td>${sum('Weight S-F')}</td><td>${sum('PC S-F')}</td>
         ${['SF Type','SF Reason','Department S-F','Requested Person'].map(f => `<td>${join(shortfalls, f)}</td>`).join('')}
         <td><span class="badge-status ${badge}">${e(status)}</span></td><td class="fw-bold">${c ? c.actual : ''}</td>
@@ -1485,7 +1507,7 @@ const Requests = {
         <td>${Utils.escapeHtml(r['Web Order #'])}</td>
         <td>${Utils.escapeHtml(r['Fabric'])}</td>
         <td>${Utils.escapeHtml(r['Color'])}</td>
-        <td>${Utils.escapeHtml(r['Gsm'])}</td>
+        <td>${Utils.escapeHtml(Gsm.common(r['Fabric']) || Gsm.order(r['Web Order #'], r['Gsm']))}</td>
         <td>${Utils.escapeHtml(Compare.cells(r)[0])}</td>
         <td>${Compare.cells(r)[1]}</td>
         <td>${Utils.escapeHtml(r['Weight S-F'])}</td>
