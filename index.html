@@ -439,7 +439,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
                 <button class="btn btn-sm btn-ghost" onclick="document.getElementById('trqFile').click()"><i class="bi bi-upload"></i> Upload Excel/CSV</button>
                 <input type="file" id="trqFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="TransferQuick.loadFile(this.files[0])">
               </div>
-              <button class="btn btn-sm btn-primary-dark" onclick="TransferQuick.preview()"><i class="bi bi-eye"></i> Preview</button>
+              <button class="btn btn-sm btn-primary-dark" onclick="TransferQuick.run()"><i class="bi bi-eye"></i> Fetch &amp; Save</button>
               <div class="small text-muted" id="trqFileName"></div>
             </div>
           </div>
@@ -1047,6 +1047,7 @@ const Transfer = {
     return APP_DATA.requests.filter(r => {
       const d = String(r['Issue Date'] || '');
       if (!d || !(Utils.num(r['Issue To Transfer Kg']) > 0)) return false;
+      if (!Idx.get('fabrics', r['Web Order #'] || '').length) return false;
       return (!from || d >= from) && (!to || d <= to);
     });
   },
@@ -1184,6 +1185,8 @@ const TransferQuick = {
       customer: f['Customer'], orderType: f['Order Type'], uom: f['Uom'] || 'KG',
       fabricNames: [...new Set(lines.map(l => l['Fabric']))].join(' + '),
       planQty, planWeight, sfPcs, sfWeight,
+      color: [...new Set(lines.map(l => l['Color']).filter(Boolean))].join(' + '),
+      gsm: [...new Set(lines.map(l => l['Gsm']).filter(Boolean))].join(' + '),
       actualQty: planQty + sfPcs, actualWeight: +(planWeight + sfWeight).toFixed(3)
     };
   },
@@ -1198,7 +1201,9 @@ const TransferQuick = {
       const dup = !!k && (!!Compare.of(k) || seen.has(k));
       seen.add(k);
       return { date, rawDate, orderNo, info, dup, ok: !!(date && orderNo && info && !dup) };
-    });
+    }).filter(r => r.info);
+    const skipped = pairs.length - this.rows.length;
+    if (skipped) Utils.toast(skipped + ' line(s) not in Fabric Details were left out');
     this.el('trqBody').innerHTML = this.rows.map(r => {
       if (!r.ok) {
         const why = !r.orderNo ? 'Missing order no' : !r.date ? 'Unrecognised date: ' + e(r.rawDate) : r.dup ? 'Duplicate: this order is already transferred or repeated' : 'Order not found in Fabric Details';
@@ -1208,9 +1213,16 @@ const TransferQuick = {
       return `<tr><td>${e(r.date)}</td><td>${e(r.orderNo)}</td><td>${e(i.customer)}</td><td>${i.planQty}</td><td>${i.planWeight.toFixed(3)}</td>
         <td>${i.sfPcs}</td><td>${i.sfWeight.toFixed(3)}</td><td class="fw-bold">${i.actualQty}</td><td class="fw-bold">${i.actualWeight}</td>
         <td><i class="bi bi-check-circle text-success"></i></td></tr>`;
-    }).join('') || '<tr><td colspan="10" class="text-center text-muted py-3">Paste or upload some rows first</td></tr>';
+    }).join('') || '<tr><td colspan="10" class="text-center text-muted py-3">No order here is in Fabric Details</td></tr>';
     this.el('trqWrap').style.display = '';
     this.el('trqSaveWrap').style.display = this.rows.some(r => r.ok) ? '' : 'none';
+  },
+  async run(){
+    if (this.busy) return;
+    this.preview();
+    if (!this.rows.some(r => r.ok)) { Utils.toast('No new Fabric Details order to save', 'err'); return; }
+    this.busy = true;
+    try { await this.save(); } finally { this.busy = false; }
   },
   async save(){
     const good = this.rows.filter(r => r.ok);
@@ -1220,16 +1232,21 @@ const TransferQuick = {
     try {
       const data = good.map(r => ({
         _new: true, 'Posted Date': r.date, 'Order Type': r.info.orderType, 'Customer': r.info.customer,
-        'Web Order #': r.orderNo, 'Fabric': r.info.fabricNames, 'Uom': r.info.uom,
+        'Web Order #': r.orderNo, 'Fabric': r.info.fabricNames, 'Color': r.info.color, 'Gsm': r.info.gsm, 'Uom': r.info.uom,
         'Mrp Planweight': r.info.planWeight, 'Order Qty': r.info.planQty,
         'Order Status': 'Issued', 'Issue Date': r.date, 'Issue To Transfer Kg': r.info.planWeight,
         'Remarks': 'Auto: transfer as per plan'
       }));
       const res = await SheetSync.save('saveRequests', data);
       APP_DATA.requests.push(...(res.requests || data));
+      Idx.cache = {};
       Utils.toast(good.length + ' transfer record(s) saved', 'ok');
-      this.el('trqPaste').value = ''; this.el('trqWrap').style.display = 'none'; this.el('trqSaveWrap').style.display = 'none';
+      this.el('trqPaste').value = ''; this.el('trqSaveWrap').style.display = 'none';
       this.rows = [];
+      // skipped rows (red) stay on screen
+      this.el('trqBody').querySelectorAll('tr:not(.text-danger)').forEach(tr => tr.remove());
+      if (!this.el('trqBody').querySelectorAll('tr').length) this.el('trqWrap').style.display = 'none';
+      Requests.render();
       const dates = good.map(r => r.date).sort();
       Transfer.el('trFrom').value = dates[0];
       Transfer.el('trTo').value = dates[dates.length - 1];
@@ -1796,6 +1813,7 @@ const Entry = {
     try {
       const res = await SheetSync.save('saveRequests', data);
       APP_DATA.requests.push(...(res.requests || data));
+      Idx.cache = {};
       Utils.rememberList('reqPersons', g('ePerson'));
       Utils.rememberList('sfTypes', g('eType'));
       Utils.rememberList('sfDepts', g('eDept'));
