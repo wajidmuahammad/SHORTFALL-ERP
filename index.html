@@ -1243,12 +1243,14 @@ const TransferQuick = {
     const pairs = this.parsePaste(this.el('trqPaste').value);
     const e = Utils.escapeHtml;
     const seen = new Set();
+    const done = new Set(APP_DATA.requests.filter(r => Compare.isTransfer(r)).map(r => Fabrics.flat(r['Web Order #'])));
     this.rows = pairs.map(({ date, rawDate, orderNo: typed }) => {
       const orderNo = typed ? this.findOrder(typed) : '';
       const info = orderNo ? this.lookup(orderNo) : null;
       const k = orderNo.toUpperCase();
-      const dup = !!k && (!!Compare.of(k) || seen.has(k));
-      seen.add(k);
+      const flat = Fabrics.flat(orderNo);
+      const dup = !!k && (done.has(flat) || seen.has(flat));
+      seen.add(flat);
       return { date, rawDate, orderNo, info, dup, ok: !!(date && orderNo && info && !dup) };
     }).filter(r => r.info);
     const skipped = pairs.length - this.rows.length;
@@ -1273,34 +1275,57 @@ const TransferQuick = {
     this.busy = true;
     try { await this.save(); } finally { this.busy = false; }
   },
+  // stays on screen until the next click, so a failed save cannot go unnoticed
+  message(text, type){
+    let box = this.el('trqMsg');
+    if (!box) { box = document.createElement('div'); box.id = 'trqMsg'; this.el('trqWrap').before(box); }
+    box.className = 'alert mt-3 mb-0 alert-' + type; box.textContent = text;
+  },
+  // sends 50 orders at a time, so a long list cannot time out as one request
   async save(){
-    const good = this.rows.filter(r => r.ok);
-    if (!good.length) { Utils.toast('Nothing to save. Click Preview and fix the rows shown in red', 'err'); return; }
+    let todo = this.rows.filter(r => r.ok);
+    if (!todo.length) { Utils.toast('Nothing to save. Click Preview and fix the rows shown in red', 'err'); return; }
     const btn = this.el('trqSaveBtn');
     btn.disabled = true;
-    try {
-      const data = good.map(r => ({
+    const total = todo.length, dates = todo.map(r => r.date).sort();
+    let saved = 0, left = 0;
+    while (todo.length) {
+      const part = todo.slice(0, 50);
+      this.message('Saving ' + saved + ' of ' + total + '. Keep this page open…', 'info');
+      const data = part.map(r => ({
         _new: true, 'Posted Date': r.date, 'Order Type': r.info.orderType, 'Customer': r.info.customer,
         'Web Order #': r.orderNo, 'Fabric': r.info.fabricNames, 'Color': r.info.color, 'Gsm': r.info.gsm, 'Uom': r.info.uom,
         'Mrp Planweight': r.info.planWeight, 'Order Qty': r.info.planQty,
         'Order Status': 'Issued', 'Issue Date': r.date, 'Issue To Transfer Kg': r.info.planWeight,
         'Remarks': 'Auto: transfer as per plan'
       }));
-      const res = await SheetSync.save('saveRequests', data);
-      APP_DATA.requests.push(...(res.requests || data));
-      Idx.cache = {};
-      Utils.toast(good.length + ' transfer record(s) saved', 'ok');
-      this.el('trqPaste').value = ''; this.el('trqSaveWrap').style.display = 'none';
+      try {
+        const res = await SheetSync.save('saveRequests', data);
+        APP_DATA.requests.push(...(res.requests || data));
+        Idx.cache = {};
+        saved += part.length; todo = todo.slice(part.length);
+      } catch (e) {
+        // the sheet already has this order: leave it out and carry on with the rest
+        const done = String(e.message).match(/^Order already transferred: (.*)$/);
+        const rest = done ? todo.filter(r => r.orderNo !== done[1]) : todo;
+        if (rest.length === todo.length) {
+          this.message('Saved ' + saved + ' of ' + total + '. Save stopped: ' + e.message + '. Click Fetch & Save again for the rest.', 'danger');
+          break;
+        }
+        left += todo.length - rest.length; todo = rest;
+      }
+    }
+    btn.disabled = false;
+    if (!todo.length) {
+      this.message(saved + ' order(s) saved to Transfer & Shortfall.' + (left ? ' ' + left + ' were already there.' : ''), 'success');
+      this.el('trqPaste').value = ''; this.el('trqSaveWrap').style.display = 'none'; this.el('trqWrap').style.display = 'none';
       this.rows = [];
-      // skipped rows (red) stay on screen
-      this.el('trqBody').querySelectorAll('tr:not(.text-danger)').forEach(tr => tr.remove());
-      if (!this.el('trqBody').querySelectorAll('tr').length) this.el('trqWrap').style.display = 'none';
-      Requests.render();
-      const dates = good.map(r => r.date).sort();
+    }
+    if (saved) {
       Transfer.el('trFrom').value = dates[0];
       Transfer.el('trTo').value = dates[dates.length - 1];
-      Transfer.custom(); Dashboard.render();
-    } catch (e) {} finally { btn.disabled = false; }
+      Requests.render(); Transfer.custom(); Dashboard.render();
+    }
   }
 };
 
