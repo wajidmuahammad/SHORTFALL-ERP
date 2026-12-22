@@ -268,7 +268,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           <div class="table-wrapper">
             <table class="data-table">
               <thead><tr>
-                <th>Token#</th><th>Posted Date</th><th>Order Type</th><th>Customer</th><th>Web Order #</th><th>Fabric</th>
+                <th class="admin-only"><button class="btn btn-sm btn-danger text-nowrap" onclick="Requests.deleteAll()"><i class="bi bi-trash"></i> All delete</button></th><th>Token#</th><th>Posted Date</th><th>Order Type</th><th>Customer</th><th>Web Order #</th><th>Fabric</th>
                 <th>Color</th><th>Gsm</th><th>Transfer Date</th><th>Transfer Utilized</th><th>Weight S-F</th><th>PC S-F</th><th>SF Type</th><th>Reason</th><th>Dept S-F</th>
                 <th>Requested Person</th><th>Status</th><th>Actual Use</th><th>Actions</th>
               </tr></thead>
@@ -310,8 +310,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 
         <div id="eForm" style="display:none">
           <div class="card mb-3">
-            <div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div id="eInfo"></div>
-              <select class="form-select w-auto" id="eScale" tabindex="-1" onchange="Entry.sizeBoxes()"><option value="letters">XS – 5XL</option><option value="numbers">28 – 52</option></select></div>
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div id="eInfo"></div></div>
 
             <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">2</span>Shortfall details</label>
             <div class="row g-2 mb-1">
@@ -364,7 +363,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         </div>
         <div class="small text-muted mb-2" id="fabTotals"></div>
         <div class="card p-0"><div class="table-wrapper"><table class="data-table">
-          <thead><tr><th>Posted Date</th><th>Order Type</th><th>Customer</th><th>Web Order #</th><th>PO</th><th>Fabric</th><th>Color</th><th>Gsm</th><th>Uom</th><th>Mrp Planweight</th><th>Order Qty</th><th></th></tr></thead>
+          <thead><tr><th class="admin-only"><button class="btn btn-sm btn-danger text-nowrap" onclick="Fabrics.deleteAll()"><i class="bi bi-trash"></i> All delete</button></th><th>Posted Date</th><th>Order Type</th><th>Customer</th><th>Web Order #</th><th>PO</th><th>Fabric</th><th>Color</th><th>Gsm</th><th>Uom</th><th>Mrp Planweight</th><th>Order Qty</th><th></th></tr></thead>
           <tbody id="fabBody"></tbody>
         </table></div></div>
       </div>
@@ -1264,6 +1263,17 @@ const Requests = {
       Utils.toast('Request deleted', 'ok');
     } catch (e) {}
   },
+  async deleteAll(){
+    const ids = APP_DATA.requests.map(r => r['Token#']);
+    if (!ids.length) return Utils.toast('No data to delete');
+    if (!confirm('Delete ALL ' + ids.length + ' Transfer & Shortfall records? This cannot be undone.')) return;
+    try {
+      await SheetSync.save('deleteRequests', ids);
+      APP_DATA.requests = [];
+      Requests.render(); Dashboard.render();
+      Utils.toast('All records deleted', 'ok');
+    } catch (e) {}
+  },
   render(){
     const q = (document.getElementById('reqSearch').value || '').toLowerCase();
     const statusF = document.getElementById('reqStatusFilter').value;
@@ -1282,9 +1292,8 @@ const Requests = {
         ${isAdmin && status === 'Pending' ? `<button class="btn btn-sm btn-ghost" style="color:var(--success)" onclick="Requests.setStatus('${r['Token#']}','Approved')" title="Approve"><i class="bi bi-check-lg"></i></button>` : ''}
         ${isAdmin && status !== 'Rejected' && status !== 'Transfer Done' ? `<button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="Requests.reject('${r['Token#']}')" title="Reject"><i class="bi bi-x-lg"></i></button>` : ''}
         ${isAdmin && status === 'Approved' ? `<button class="btn btn-sm btn-ghost" style="color:var(--info)" onclick="Requests.setStatus('${r['Token#']}','Issued')" title="Mark Issued"><i class="bi bi-box-seam"></i></button>` : ''}
-        ${isAdmin ? `<button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="Requests.delete_('${r['Token#']}')" title="Delete"><i class="bi bi-trash"></i></button>` : ''}
       `;
-      return `<tr>
+      return `<tr><td style="${isAdmin ? '' : 'display:none'}"><button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="Requests.delete_('${r['Token#']}')" title="Delete row"><i class="bi bi-trash"></i></button></td>
         <td class="fw-semibold">${Utils.escapeHtml(r['Token#'])}</td>
         <td>${Utils.escapeHtml(r['Posted Date'])}</td>
         <td>${Utils.escapeHtml(r['Order Type'])}</td>
@@ -1305,7 +1314,7 @@ const Requests = {
         <td class="fw-bold">${Compare.cells(r)[2]}</td>
         <td>${actions}</td>
       </tr>`;
-    }).join('') || `<tr><td colspan="18" class="text-center text-muted py-4">No shortfall requests yet</td></tr>`;
+    }).join('') || `<tr><td colspan="20" class="text-center text-muted py-4">No shortfall requests yet</td></tr>`;
   }
 };
 
@@ -1336,22 +1345,34 @@ const Fabrics = {
       groups.get(no).push(r);
     });
     let kg = 0, pcs = 0, lines = 0, html = '';
+    const hide = Auth.me && Auth.me.role === 'admin' ? '' : 'display:none';
     const headA = this.HEAD.slice(0, 4), headB = this.HEAD.slice(4, -1); // split either side of Web Order # so PO can sit between them
     [...groups].sort((a,b) => String(b[1][0]['Posted Date']).localeCompare(String(a[1][0]['Posted Date']))).forEach(([no, rows]) => {
       let w = 0, p = 0;
       rows.forEach((r, i) => {
         w += Utils.num(r['Mrp Planweight']); p = Math.max(p, Utils.num(r['Pcs'])); lines++;
-        html += '<tr>' + headA.map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('')
+        html += `<tr><td style="${hide}"><button class="btn btn-sm btn-ghost" style="color:var(--danger)" title="Delete row" data-id="${Utils.escapeHtml(r['ID'])}" onclick="Fabrics.delete_(this.dataset.id)"><i class="bi bi-trash"></i></button></td>` + headA.map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('')
           + (i ? '' : `<td rowspan="${rows.length}">${PO.cell(no)}</td>`)
           + headB.map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('')
           + (i ? '' : `<td rowspan="${rows.length}">${Utils.escapeHtml(r['Pcs'])}</td>`) +
           `<td>${i ? '' : `<button class="btn btn-sm btn-ghost" title="Edit order" data-order="${Utils.escapeHtml(no)}" onclick="Fabrics.open(this.dataset.order)"><i class="bi bi-pencil"></i></button>`}</td></tr>`;
       });
       kg += w; pcs += p;
-      if (rows.length > 1) html += `<tr class="fw-semibold"><td colspan="9" class="text-end">${Utils.escapeHtml(no)} total</td><td>${w.toFixed(3)}</td><td></td><td></td></tr>`;
+      if (rows.length > 1) html += `<tr class="fw-semibold"><td style="${hide}"></td><td colspan="9" class="text-end">${Utils.escapeHtml(no)} total</td><td>${w.toFixed(3)}</td><td></td><td></td></tr>`;
     });
-    document.getElementById('fabBody').innerHTML = html || '<tr><td colspan="12" class="text-center text-muted py-4">No orders yet. Upload an Excel file or add a new order.</td></tr>';
+    document.getElementById('fabBody').innerHTML = html || '<tr><td colspan="13" class="text-center text-muted py-4">No orders yet. Upload an Excel file or add a new order.</td></tr>';
     document.getElementById('fabTotals').textContent = `${groups.size} orders · ${lines} lines · Plan weight ${kg.toFixed(3)} · ${pcs} pcs`;
+  },
+  async delete_(id){
+    const r = APP_DATA.fabrics.find(x => x['ID'] === id);
+    if (!r || !confirm('Delete ' + r['Web Order #'] + ' — ' + r['Fabric'] + '?')) return;
+    try { await this.send([], [id]); Utils.toast('Row deleted', 'ok'); } catch (e) {}
+  },
+  async deleteAll(){
+    const ids = APP_DATA.fabrics.map(r => r['ID']).filter(Boolean);
+    if (!ids.length) return Utils.toast('No data to delete');
+    if (!confirm('Delete ALL ' + ids.length + ' Fabric Details lines? This cannot be undone.')) return;
+    try { await this.send([], ids); Utils.toast('All fabric lines deleted', 'ok'); } catch (e) {}
   },
   open(no){
     this.editing = no === undefined ? [] : this.orderRows(no);
@@ -1549,7 +1570,7 @@ const PO = {
 
 // ---------- Data entry: one order at a time, keyboard only ----------
 const Entry = {
-  SCALES: { letters: ['XS','S','M','L','XL','2XL','3XL','4XL','5XL'], numbers: ['28','30','32','34','36','38','40','42','44','46','48','50','52'] },
+  SCALES: { 'Letter sizes': ['XXS','XS','S','M','L','XL','2XL','3XL','4XL','5XL','6XL'], 'Number sizes': ['28','30','32','34','36','38','40','42','44','46','48','50','52','54','56','58','60'], 'Kids sizes': ['2','4','6','8','10','12','14','16'] },
   no: '', qty: {}, saved: [],
   el(id){ return document.getElementById(id); },
   render(){
@@ -1631,10 +1652,9 @@ const Entry = {
     this.el('eSave').focus();
   },
   sizeBoxes(){
-    this.el('eSizes').innerHTML = this.SCALES[this.el('eScale').value].map(s => `<div class="text-center"><div class="fw-semibold">${s}</div><input class="form-control text-center" style="width:64px" inputmode="numeric" data-size="${s}" placeholder="–" value="${Utils.escapeHtml(this.qty[s] ?? '')}"></div>`).join('');
-    this.el('eSizes').querySelector('input').focus();
+    this.el('eSizes').innerHTML = Object.entries(this.SCALES).map(([name, sizes]) => `<div class="w-100 size-group"><div class="small text-muted mb-1">${name}</div><div class="d-flex flex-wrap gap-2">` +
+      sizes.map(s => `<div class="text-center"><div class="fw-semibold">${s}</div><input class="form-control text-center" style="width:64px" inputmode="numeric" data-size="${s}" placeholder="–" value="${Utils.escapeHtml(this.qty[s] ?? '')}"></div>`).join('') + '</div></div>').join('');
   },
-  // "54=3, 56=4" -> [[size, pcs]]; null if not in this form
   other(text){
     const re = /([^,;=:]+?)\s*[=:]\s*(\d+)/g;
     const list = [...text.matchAll(re)].map(m => [m[1].trim(), Number(m[2])]);
@@ -1658,6 +1678,12 @@ const Entry = {
   // Tab / Enter = next box, Shift = back, Ctrl+Enter = save, Esc = next order
   key(e){
     if (e.key === 'Escape') return this.next();
+    // Down arrow in a size box jumps to the next size group
+    if (e.key === 'ArrowDown' && e.target.dataset.size) {
+      e.preventDefault();
+      const group = e.target.closest('.size-group').nextElementSibling;
+      return (group ? group.querySelector('input') : this.el('eOther')).focus();
+    }
     if (e.key !== 'Tab' && e.key !== 'Enter') return;
     if (e.ctrlKey || e.altKey || e.metaKey) {
       if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); this.save(); }
