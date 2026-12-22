@@ -171,6 +171,29 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 #page-entry input,#page-entry .btn{transition:border-color .1s,box-shadow .1s,background-color .1s}
 #eQueue{color:var(--primary-dark);text-align:right}
 
+/* short page: everything close together */
+#page-entry{max-width:none}
+#page-entry .card{padding:.5rem .7rem;margin-bottom:.45rem!important;border-radius:10px}
+#page-entry .e-section-title,#eInfo h5{margin-bottom:.2rem!important;font-size:.85rem}
+#page-entry .form-label{margin:0 0 .1rem!important;font-size:.75rem}
+#page-entry .form-control,#eFind{padding:.3rem .55rem;font-size:.9rem;min-height:0}
+#page-entry .step{display:none}
+#page-entry .d-flex.mb-3{margin-bottom:.25rem!important}
+#eInfo .border{padding:.1rem .6rem!important}
+#eInfo .fs-4{font-size:1rem!important}
+#eSizes{gap:.3rem!important}
+#eSizes>.size-group{grid-column:1/-1;background:none;border:0;padding:0}
+#eSizes .size-group>.d-flex{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:.3rem!important}
+#eSizes input{height:32px;padding:0}
+#eSizes .size-group>.small{display:none}
+@media (min-width:900px){
+  #eForm{display:grid;grid-template-columns:3fr 2fr;gap:0 .5rem;align-items:start}
+  #eForm[style*="none"]{display:none}
+  #eFabrics{max-height:45vh;overflow:auto}
+  #eBar{grid-column:1/-1}
+}
+#eBar{padding:.4rem .8rem;bottom:.25rem}
+
 @media (max-width:576px){
   #page-entry .e-hero{padding:1rem 1.1rem}
   #eFabrics .row>div{margin-bottom:.35rem}
@@ -288,18 +311,6 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 
       <div class="page" id="page-entry" onkeydown="Entry.key(event)" oninput="Entry.tick(event)">
 
-        <div class="e-hero">
-          <h4><i class="bi bi-magic"></i> Data Entry</h4>
-          <p>Enter the order number, everything else fills itself in — just tap and save.</p>
-          <div class="e-steps" id="eStepStrip">
-            <span class="on" data-estep="1"><b>1</b>Find order</span>
-            <span data-estep="2"><b>2</b>Shortfall details</span>
-            <span data-estep="3"><b>3</b>Sizes</span>
-            <span data-estep="4"><b>4</b>Fabric weight</span>
-            <span data-estep="5"><b>5</b>Save</span>
-          </div>
-        </div>
-
         <div class="card mb-3">
           <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Type the order number or PO, then press Tab or Enter</label>
           <input class="form-control form-control-lg" id="eFind" list="dlOrders" oninput="later(() => Entry.suggest())" autocomplete="off" placeholder="🔍  e.g. 0422-1 or PO number" onchange="if (this.value.trim().toUpperCase() !== Entry.no.toUpperCase()) Entry.open(this.value)">
@@ -327,6 +338,7 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
             </div>
 
             <label class="form-label fw-semibold d-flex align-items-center mt-3"><span class="step me-2">3</span>Size quantities</label>
+            <div class="btn-group btn-group-sm mb-1" id="eScale"><button type="button" tabindex="-1" class="btn btn-outline-success" onclick="Entry.scale(0)">Letter</button><button type="button" tabindex="-1" class="btn btn-outline-success" onclick="Entry.scale(1)">Number</button><button type="button" tabindex="-1" class="btn btn-outline-success" onclick="Entry.scale(2)">Kids</button></div>
             <div class="d-flex flex-wrap gap-2" id="eSizes" oninput="Entry.total(event)"></div>
             <div class="row g-2 mt-1">
               <div class="col-md-6"><label class="form-label small mb-1">Other size (54=3, 56=4)</label><input class="form-control" id="eOther" oninput="Entry.total(event)"></div>
@@ -349,10 +361,10 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           </div>
         </div>
 
-        <details class="card mb-2"><summary class="fw-bold">⚡ Bulk entry: Excel se hazaron lines paste karein</summary>
-          <div class="small text-muted my-1">Columns: Token, Order, Reason, Pcs ya S=2,M=3, Weight, Fabric (aik fabric ho to khali). Date aur team upar wali lagegi.</div>
+        <details class="card mb-2"><summary class="fw-bold">⚡ Bulk entry: paste many lines from Excel</summary>
+          <div class="small text-muted my-1">Columns: Token, Order, Reason, Pcs or S=2,M=3, Weight, Fabric (leave blank if the order has one fabric). The date and team above are applied.</div>
           <textarea class="form-control" id="eBulk" rows="6" wrap="off"></textarea>
-          <button type="button" class="btn btn-primary-dark mt-2" onclick="Entry.bulk()">Sab save karein</button>
+          <button type="button" class="btn btn-primary-dark mt-2" onclick="Entry.bulk()">Save all</button>
           <div id="eBulkMsg" class="small mt-1"></div>
         </details>
         <div id="eQueue" class="small fw-bold mb-2"></div>
@@ -828,10 +840,10 @@ const Queue = {
   },
   show(){
     const list = this.all(), bad = list.filter(i => i.error), e = Utils.escapeHtml;
-    document.getElementById('eQueue').innerHTML = (list.length - bad.length ? `⏳ ${list.length - bad.length} sheet par ja rahi hain` : '✅ Sab sheet par save') +
-      (bad.length ? `<div class="text-danger">${bad.map(i => `Token ${e(i.token)}: ${e(i.error)}`).join('<br>')}<br><button class="btn btn-sm btn-outline-danger" onclick="Queue.drop()">Ye list saaf karein</button></div>` : '');
+    document.getElementById('eQueue').innerHTML = (list.length - bad.length ? `⏳ ${list.length - bad.length} waiting to reach the sheet` : '✅ All saved to sheet') +
+      (bad.length ? `<div class="text-danger">${bad.map(i => `Token ${e(i.token)}: ${e(i.error)}`).join('<br>')}<br><button class="btn btn-sm btn-outline-danger" onclick="Queue.drop()">Clear this list</button></div>` : '');
   },
-  drop(){ if (confirm('Fail entries hata dein? Pehle token note kar lein.')) this.put(this.all().filter(i => !i.error)); },
+  drop(){ if (confirm('Remove failed entries? Note down the token numbers first.')) this.put(this.all().filter(i => !i.error)); },
   async flush(){
     if (this.busy || !Auth.creds.token) return;
     this.busy = true;
@@ -1933,9 +1945,17 @@ const Entry = {
     this.summary();
     this.el('eSave').focus();
   },
+  // one size group on screen; a group that already has quantities stays visible
+  scale(i){
+    if (i !== undefined) localStorage.setItem('sfScale', i);
+    const on = Number(localStorage.getItem('sfScale') || 0);
+    [...this.el('eSizes').children].forEach((g, n) => g.style.display = n === on || [...g.querySelectorAll('input')].some(x => x.value) ? '' : 'none');
+    [...this.el('eScale').children].forEach((b, n) => b.classList.toggle('active', n === on));
+  },
   sizeBoxes(){
     this.el('eSizes').innerHTML = Object.entries(this.SCALES).map(([name, sizes]) => `<div class="w-100 size-group"><div class="small text-muted mb-1">${name}</div><div class="d-flex flex-wrap gap-2">` +
       sizes.map(s => `<div class="text-center"><div class="fw-semibold">${s}</div><input class="form-control text-center" style="width:64px" inputmode="numeric" data-size="${s}" placeholder="–" value="${Utils.escapeHtml(this.qty[s] ?? '')}"></div>`).join('') + '</div></div>').join('');
+    this.scale();
   },
   other(text){
     const re = /([^,;=:]+?)\s*[=:]\s*(\d+)/g;
@@ -1964,7 +1984,7 @@ const Entry = {
     if (e.key === 'ArrowDown' && e.target.dataset.size) {
       e.preventDefault();
       const group = e.target.closest('.size-group').nextElementSibling;
-      return (group ? group.querySelector('input') : this.el('eOther')).focus();
+      return (group && group.getClientRects().length ? group.querySelector('input') : this.el('eOther')).focus();
     }
     if (e.key !== 'Tab' && e.key !== 'Enter') return;
     if (e.ctrlKey || e.altKey || e.metaKey) {
@@ -2029,7 +2049,7 @@ const Entry = {
       setTimeout(() => btn.classList.remove('pulse'), 500);
       Utils.toast('Saved', 'ok');
       this.next();
-    } catch (e) { Utils.toast('Save nahi hua: ' + e.message, 'err'); }
+    } catch (e) { Utils.toast('Not saved: ' + e.message, 'err'); }
   },
   // Excel lines: Token, Order, Reason, Pcs or sizes, Weight, Fabric
   bulk(){
@@ -2044,8 +2064,8 @@ const Entry = {
       const hits = fab ? lines.filter(l => String(l['Fabric']).toUpperCase().includes(fab.toUpperCase())) : lines;
       const sizes = /[=:]/.test(qty) ? this.other(qty) : null;
       const pcs = sizes ? sizes.reduce((a, x) => a + x[1], 0) : Number(qty);
-      const err = !T || T.startsWith('SF-') ? 'token ghalat' : used.has(T) ? 'token pehle se hai' : !lines.length ? 'order nahi mila' :
-        hits.length !== 1 ? 'fabric ka naam likhein' : !reason ? 'reason khali' : !(pcs > 0) ? 'qty ghalat' : wt && isNaN(Number(wt)) ? 'weight ghalat' : '';
+      const err = !T || T.startsWith('SF-') ? 'invalid token' : used.has(T) ? 'token already used' : !lines.length ? 'order not found' :
+        hits.length !== 1 ? 'enter the fabric name' : !reason ? 'reason is empty' : !(pcs > 0) ? 'invalid quantity' : wt && isNaN(Number(wt)) ? 'invalid weight' : '';
       if (err) { bad.push(line); errors.push(`Line ${n + 1}: ${err}`); return; }
       used.add(T);
       const f = hits[0], row = { 'Token#': T, _new: true, 'SF Reason': reason, 'Order Qty': f['Pcs'], 'PC S-F': String(pcs), 'Size S-F': sizes ? sizes.map(x => x.join('=')).join(', ') : qty,
@@ -2053,9 +2073,9 @@ const Entry = {
       ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight'].forEach(k => row[k] = f[k]);
       items.push({ id: n + '-' + Date.now() + T, token: T, rows: [row] });
     });
-    if (items.length) { try { Queue.add(items); } catch (e) { return Utils.toast('Browser memory full, thori lines paste karein', 'err'); } }
+    if (items.length) { try { Queue.add(items); } catch (e) { return Utils.toast('Browser storage is full. Paste fewer lines', 'err'); } }
     box.value = bad.join('\n');
-    this.el('eBulkMsg').textContent = `${items.length} save, ${bad.length} ghalat. ${errors.slice(0, 15).join(' | ')}`;
+    this.el('eBulkMsg').textContent = `${items.length} saved, ${bad.length} with errors. ${errors.slice(0, 15).join(' | ')}`;
   }
 };
 
