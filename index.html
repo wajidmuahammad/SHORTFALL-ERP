@@ -237,23 +237,9 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 
       <!-- ===== DASHBOARD ===== -->
       <div class="page active" id="page-dashboard">
-        <div class="row g-3 mb-3">
-          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
-            <div><div class="label">Total Requests</div><div class="value" id="stTotal">0</div></div>
-            <div class="icon" style="background:var(--primary-50);color:var(--primary)"><i class="bi bi-list-check"></i></div></div></div></div>
-          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
-            <div><div class="label">Pending</div><div class="value" id="stPending">0</div></div>
-            <div class="icon" style="background:var(--warning-light);color:var(--warning)"><i class="bi bi-hourglass-split"></i></div></div></div></div>
-          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
-            <div><div class="label">Approved / Issued</div><div class="value" id="stApproved">0</div></div>
-            <div class="icon" style="background:var(--success-light);color:var(--success)"><i class="bi bi-check-circle"></i></div></div></div></div>
-          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
-            <div><div class="label">Rejected</div><div class="value" id="stRejected">0</div></div>
-            <div class="icon" style="background:var(--danger-light);color:var(--danger)"><i class="bi bi-x-circle"></i></div></div></div></div>
-        </div>
         <div class="row g-3">
-          <div class="col-md-7"><div class="card"><h6 class="mb-3">Shortfall weight requested, by department (kg)</h6><canvas id="chartDept" height="110"></canvas></div></div>
-          <div class="col-md-5"><div class="card"><h6 class="mb-3">Requests by status</h6><canvas id="chartStatus" height="110"></canvas></div></div>
+          <div class="col-md-7"><div class="card"><h6 class="mb-3">Shortfall weight by department (kg)</h6><canvas id="chartDept" height="110"></canvas></div></div>
+          <div class="col-md-5"><div class="card"><h6 class="mb-3">Shortfall weight by reason (kg)</h6><canvas id="chartReason" height="160"></canvas></div></div>
         </div>
       </div>
 
@@ -306,26 +292,26 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           </div>
         </div>
 
+        <div class="card mb-3">
+          <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Type the order number or PO, then press Tab or Enter</label>
+          <input class="form-control form-control-lg" id="eFind" list="dlOrders" autocomplete="off" placeholder="🔍  e.g. 0422-1 or PO number" onchange="if (this.value.trim().toUpperCase() !== Entry.no.toUpperCase()) Entry.open(this.value)">
+          <datalist id="dlOrders"></datalist>
+        </div>
+
         <div class="card mb-3 e-quick">
           <div class="e-section-title"><i class="bi bi-sliders"></i> Today's date &amp; team</div>
           <div class="row g-2">
-            <div class="col-6 col-md-3"><label class="form-label small mb-1">Date S-F</label><input class="form-control" id="eDate" type="date"></div>
+            <div class="col-6 col-md-3"><label class="form-label small mb-1">Date S-F</label><input class="form-control" id="eDate" type="date" tabindex="-1"></div>
             <div class="col-6 col-md-3"><label class="form-label small mb-1">SF Type</label><input class="form-control" id="eType" list="dlSFType"></div>
             <div class="col-6 col-md-3"><label class="form-label small mb-1">Department</label><input class="form-control" id="eDept" list="dlDept"></div>
             <div class="col-6 col-md-3"><label class="form-label small mb-1">Requested Person</label><input class="form-control" id="ePerson" list="dlPerson"></div>
           </div>
         </div>
 
-        <div class="card mb-3">
-          <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Type the order number or PO, then press Enter</label>
-          <input class="form-control form-control-lg" id="eFind" list="dlOrders" autocomplete="off" placeholder="🔍  e.g. 0422-1 or PO number" onchange="Entry.open(this.value)">
-          <datalist id="dlOrders"></datalist>
-        </div>
-
         <div id="eForm" style="display:none">
           <div class="card mb-3">
             <div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div id="eInfo"></div>
-              <select class="form-select w-auto" id="eScale" onchange="Entry.sizeBoxes()"><option value="letters">XS – 5XL</option><option value="numbers">28 – 52</option></select></div>
+              <select class="form-select w-auto" id="eScale" tabindex="-1" onchange="Entry.sizeBoxes()"><option value="letters">XS – 5XL</option><option value="numbers">28 – 52</option></select></div>
 
             <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">2</span>Shortfall details</label>
             <div class="row g-2 mb-1">
@@ -833,7 +819,7 @@ const Nav = {
 };
 
 // ---------- Dashboard ----------
-let chartDept, chartStatus;
+let chartDept, chartReason;
 // ---------- Order comparison: transfer (plan) vs shortfall vs actual use ----------
 const Compare = {
   HEAD: ['Transfer Date','Transfer Utilized Kg','Actual Use Kg'],
@@ -885,27 +871,25 @@ const Compare = {
 
 const Dashboard = {
   render(){
-    // transfer-only records are not shortfall requests
-    const rows = APP_DATA.requests.filter(r => !Compare.isTransfer(r));
+    // shortfalls only: transfer-only and rejected records are left out
+    const rows = APP_DATA.requests.filter(r => !Compare.isTransfer(r) && r['SF Status'] !== 'Rejected');
     Compare.totals('page-dashboard', APP_DATA.requests);
-    document.getElementById('stTotal').textContent = rows.length;
-    document.getElementById('stPending').textContent = rows.filter(r => (r['SF Status']||'Pending') === 'Pending').length;
-    document.getElementById('stApproved').textContent = rows.filter(r => ['Approved','Issued'].includes(r['SF Status'])).length;
-    document.getElementById('stRejected').textContent = rows.filter(r => r['SF Status'] === 'Rejected').length;
 
-    const byDept = {};
-    rows.forEach(r => { const d = r['Department S-F'] || 'Unassigned'; byDept[d] = (byDept[d]||0) + Utils.num(r['Weight S-F']); });
-    const deptLabels = Object.keys(byDept), deptVals = deptLabels.map(l => +byDept[l].toFixed(2));
+    const weightBy = (field, blank) => {
+      const sums = {};
+      rows.forEach(r => { const k = String(r[field] || '').trim() || blank; sums[k] = (sums[k]||0) + Utils.num(r['Weight S-F']); });
+      const list = Object.entries(sums).sort((a,b) => b[1] - a[1]);
+      return { labels: list.map(x => x[0]), datasets:[{ label:'kg', data: list.map(x => +x[1].toFixed(3)), backgroundColor:'#1B4D3E' }] };
+    };
     if (chartDept) chartDept.destroy();
     chartDept = new Chart(document.getElementById('chartDept'), { type:'bar',
-      data:{ labels: deptLabels, datasets:[{ label:'kg', data: deptVals, backgroundColor:'#1B4D3E' }] },
+      data: weightBy('Department S-F', 'Unassigned'),
       options:{ plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} } });
 
-    const statusCounts = { Pending:0, Approved:0, Issued:0, Rejected:0 };
-    rows.forEach(r => { const s = r['SF Status'] || 'Pending'; statusCounts[s] = (statusCounts[s]||0) + 1; });
-    if (chartStatus) chartStatus.destroy();
-    chartStatus = new Chart(document.getElementById('chartStatus'), { type:'doughnut',
-      data:{ labels:Object.keys(statusCounts), datasets:[{ data:Object.values(statusCounts), backgroundColor:['#F57F17','#1E7D32','#0277BD','#C62828'] }] } });
+    if (chartReason) chartReason.destroy();
+    chartReason = new Chart(document.getElementById('chartReason'), { type:'bar',
+      data: weightBy('SF Reason', 'No reason'),
+      options:{ indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{beginAtZero:true}} } });
   }
 };
 
@@ -1615,7 +1599,8 @@ const Entry = {
     this.sizeBoxes();
     this.summary();
     this.el('eToken').value = this.el('eReason').value = '';
-    this.el('eToken').focus();
+    this.el('eType').focus();
+    this.el('eType').select();
     this.step(2);
   },
   // typing a weight selects the fabric; unticking clears its weight
@@ -1664,16 +1649,30 @@ const Entry = {
     const sum = this.list().reduce((s,x) => s + x[1], 0);
     this.el('ePcs').value = sum || '';
   },
-  // Enter = next box, Ctrl+Enter = save, Esc = next order
+  // entry order for Tab / Enter: order, team, token, reason, sizes, fabrics, save
+  fields(){
+    const team = ['eFind','eType','eDept','ePerson','eToken','eReason'].map(id => this.el(id));
+    const rest = [...this.el('eSizes').querySelectorAll('input'), this.el('eOther'), this.el('ePcs'), ...this.el('eFabrics').querySelectorAll('input'), this.el('eSave')];
+    return team.concat(rest).filter(i => i.getClientRects().length);
+  },
+  // Tab / Enter = next box, Shift = back, Ctrl+Enter = save, Esc = next order
   key(e){
     if (e.key === 'Escape') return this.next();
-    if (e.key !== 'Enter' || e.target.tagName === 'BUTTON') return;
-    e.preventDefault();
-    if (e.ctrlKey) return this.save();
-    if (e.target.id === 'eFind') return this.open(e.target.value);
-    const all = [...this.el('page-entry').querySelectorAll('input:not([type=checkbox])')].filter(i => i.offsetParent);
-    const next = all[all.indexOf(e.target) + 1];
-    if (next) next.focus(); else this.el('eSave').focus();
+    if (e.key !== 'Tab' && e.key !== 'Enter') return;
+    if (e.ctrlKey || e.altKey || e.metaKey) {
+      if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); this.save(); }
+      return;
+    }
+    if (e.key === 'Enter' && e.target.tagName === 'BUTTON') return;
+    const t = e.target, back = e.shiftKey;
+    // a newly typed order is opened first; open() then moves to SF Type
+    if (t.id === 'eFind' && !back && t.value.trim() && (e.key === 'Enter' || t.value.trim().toUpperCase() !== this.no.toUpperCase())) {
+      e.preventDefault();
+      return this.open(t.value);
+    }
+    const all = this.fields(), at = all.indexOf(t), next = at < 0 ? null : all[at + (back ? -1 : 1)];
+    if (next) { e.preventDefault(); next.focus(); if (next.select) next.select(); }
+    else if (e.key === 'Enter') e.preventDefault();
   },
   next(){
     this.no = ''; this.qty = {};
