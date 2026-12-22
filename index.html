@@ -667,7 +667,7 @@ const Utils = {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
   },
-  todayISO(){ return new Date().toISOString().slice(0,10); },
+  todayISO(){ const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); },
   num(v){ const n = Number(String(v ?? '').replace(/,/g,'')); return isNaN(n) ? 0 : n; },
   rememberList(key, value){
     if (!value) return;
@@ -868,8 +868,8 @@ const Compare = {
   status(r){ return this.isTransfer(r) ? 'Transfer Done' : (r['SF Status'] || 'Pending'); },
   // null until the order is fed in the transfer report
   of(orderNo, group){
-    const src = group || Idx.get('requests', k);
     const k = String(orderNo || '').trim().toUpperCase();
+    const src = group || Idx.get('requests', k);
     const t = k ? src.filter(r => this.key(r) === k && r['Issue Date'] && Utils.num(r['Issue To Transfer Kg']) > 0) : [];
     if (!t.length) return null;
     const info = TransferQuick.lookup(k);
@@ -943,7 +943,7 @@ const Summary = {
     'Mrp Planweight','Order Qty','Order Status','Issue Date','Issue To Transfer Kg','Weight S-F','Date S-F',
     'Size S-F','PC S-F','SF Type','Requested Person','Department S-F','SF Status','Rejection Reason','Remarks','SF Reason'],
   el(id){ return document.getElementById(id); },
-  iso(d){ return d.toISOString().slice(0,10); },
+  iso(d){ return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); },
   // sets From/To for a quick-range button, then renders
   quick(range){
     const today = new Date(); today.setHours(0,0,0,0);
@@ -1025,7 +1025,7 @@ let chartTrCustomer, chartTrStatus;
 const Transfer = {
   HEAD: ['Transfer Date','Customer','Web Order #','Fabric','Plan / Transfer Kg','Shortfall Kg','Actual Order Kg'],
   el(id){ return document.getElementById(id); },
-  iso(d){ return d.toISOString().slice(0,10); },
+  iso(d){ return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); },
   quick(range){
     const today = new Date(); today.setHours(0,0,0,0);
     let from = new Date(today), to = new Date(today);
@@ -1230,7 +1230,10 @@ const TransferQuick = {
       Utils.toast(good.length + ' transfer record(s) saved', 'ok');
       this.el('trqPaste').value = ''; this.el('trqWrap').style.display = 'none'; this.el('trqSaveWrap').style.display = 'none';
       this.rows = [];
-      Transfer.render(); Dashboard.render();
+      const dates = good.map(r => r.date).sort();
+      Transfer.el('trFrom').value = dates[0];
+      Transfer.el('trTo').value = dates[dates.length - 1];
+      Transfer.custom(); Dashboard.render();
     } catch (e) {} finally { btn.disabled = false; }
   }
 };
