@@ -248,6 +248,10 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
           <div class="d-flex flex-wrap gap-2">
             <input class="form-control form-control-sm" style="width:220px" id="reqSearch" placeholder="Search token, customer, fabric…" oninput="later(() => Requests.render())">
+            <select class="form-select form-select-sm" style="width:170px" id="reqView" onchange="Requests.render()">
+              <option value="merged">Merged by order</option>
+              <option value="all">All entries</option>
+            </select>
             <select class="form-select form-select-sm" style="width:150px" id="reqStatusFilter" onchange="Requests.render()">
               <option value="">All statuses</option>
               <option value="Pending">Pending</option>
@@ -708,8 +712,43 @@ async function postJSON(url, body){
 }
 
 // ---------- Google Sheet sync ----------
+// last synced data kept in this browser, so screens show at once while the sheet is still loading
+const Store = {
+  run(mode, work){
+    return new Promise(done => {
+      try {
+        const open = indexedDB.open('shortfall-erp', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('kv');
+        open.onerror = () => done(null);
+        open.onsuccess = () => {
+          const db = open.result, tx = db.transaction('kv', mode), req = work(tx.objectStore('kv'));
+          tx.oncomplete = () => { db.close(); done(req.result); };
+          tx.onerror = tx.onabort = () => { db.close(); done(null); };
+        };
+      } catch (e) { done(null); }
+    });
+  },
+  get(){ return this.run('readonly', s => s.get('data')); },
+  keep(){
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.run('readwrite', s => s.put({ requests: APP_DATA.requests, fabrics: APP_DATA.fabrics, po: APP_DATA.po }, 'data')), 1500);
+  },
+  clear(){ clearTimeout(this.timer); return this.run('readwrite', s => s.delete('data')); }
+};
+// draws only the page that is open; the others are drawn when you go to them
+function refreshPage(){
+  Idx.cache = {};
+  const page = (document.querySelector('.page.active') || {}).id;
+  if (page === 'page-requests') Requests.render();
+  else if (page === 'page-entry') Entry.no ? Entry.suggest() : Entry.render();
+  else if (page === 'page-fabrics') Fabrics.render();
+  else if (page === 'page-summary') Summary.render();
+  else if (page === 'page-transfer') Transfer.render();
+  else Dashboard.render();
+}
+
 const SheetSync = {
-  on: false, busy: false, queue: [],
+  on: false, busy: false, queue: [], writes: 0, pending: 0,
   async call(action, data){
     if (!localStorage.getItem('sfKey')) localStorage.setItem('sfKey', prompt('Sheet password:') || '');
     const body = { key: localStorage.getItem('sfKey'), action, data, ...Auth.creds };
@@ -729,24 +768,34 @@ const SheetSync = {
   async load(){
     if (!CONFIG.SHEET_URL || CONFIG.SHEET_URL.indexOf('PASTE_') === 0) { this.status('error','⚠ Not configured'); return; }
     this.status('busy');
+    if (!this.on) {
+      const old = await Store.get();
+      if (old) { Object.assign(APP_DATA, old); PO.rebuild(); refreshPage(); }
+    }
     try {
+      const before = this.writes;
       const r = await this.call('load');
+      // something was saved while loading: fetch again so it is not overwritten
+      if (this.pending || before !== this.writes) { await new Promise(done => setTimeout(done, 1500)); return this.load(); }
       APP_DATA.requests = r.requests || [];
       APP_DATA.fabrics = r.fabrics || [];
       APP_DATA.po = r.po || [];
       PO.rebuild();
-      this.on = true; this.status('ok');
+      this.on = true; this.status('ok'); Store.keep();
     } catch (err) { this.status('error', '⚠ ' + err.message); }
   },
   async save(action, data){
     this.status('busy');
+    this.writes++; this.pending++;
     try {
       const r = await this.call(action, data);
       this.status('ok');
+      Store.keep(); // runs shortly after, when APP_DATA has the change
       return r;
     } catch (err) { this.status('error', '⚠ ' + err.message); Utils.toast(err.message, 'err'); throw err; }
+    finally { this.pending--; }
   },
-  retry(){ this.load().then(() => { Requests.render(); Dashboard.render(); Fabrics.render(); Entry.render(); }); }
+  retry(){ this.load().then(refreshPage); }
 };
 
 // ---------- Auth ----------
@@ -783,11 +832,11 @@ const Auth = {
     document.getElementById('sidebarUserName').textContent = me.name;
     document.getElementById('sidebarUserRole').textContent = me.role === 'admin' ? 'Administrator' : 'User';
     document.querySelectorAll('.admin-only').forEach(el => el.style.display = me.role === 'admin' ? '' : 'none');
-    SheetSync.load().then(() => { Requests.render(); Dashboard.render(); Fabrics.render(); Entry.render(); });
+    SheetSync.load().then(refreshPage);
   },
   logout(){
     sessionStorage.removeItem('sfToken'); sessionStorage.removeItem('sfMe');
-    location.reload();
+    Store.clear().then(() => location.reload());
   },
   async restore(){
     const token = sessionStorage.getItem('sfToken');
@@ -1340,6 +1389,49 @@ const Requests = {
       Utils.toast('All records deleted', 'ok');
     } catch (e) {}
   },
+  // one line per order: its transfer (Transfer Report) and all its shortfalls (Data Entry) together
+  renderMerged(found, sig, isAdmin){
+    const e = Utils.escapeHtml;
+    const keyOf = r => Compare.key(r) || r['Token#'];
+    const keys = [...new Set(found.map(keyOf))];
+    const all = new Map();
+    APP_DATA.requests.forEach(r => { const k = keyOf(r); if (!all.has(k)) all.set(k, []); all.get(k).push(r); });
+    document.getElementById('reqTableBody').innerHTML = Pager.slice('req', keys, 'm|' + sig, 'reqTableBody', () => this.render()).map(k => {
+      const list = all.get(k);
+      const shortfalls = list.filter(r => !Compare.isTransfer(r) && r['SF Status'] !== 'Rejected');
+      const join = (rows, f) => e([...new Set(rows.map(r => String(r[f] ?? '').trim()).filter(Boolean))].join(', '));
+      const sum = f => shortfalls.length ? +shortfalls.reduce((t,r) => t + Utils.num(r[f]), 0).toFixed(3) : '';
+      const c = Compare.of(k, list);
+      const statuses = [...new Set(list.filter(r => !Compare.isTransfer(r)).map(r => Compare.status(r)))];
+      const status = !statuses.length ? 'Transfer Done' : statuses.includes('Pending') ? 'Pending' : statuses.join(', ');
+      const badge = { Pending:'badge-pending', Rejected:'badge-rejected', Issued:'badge-issued' }[status] || 'badge-approved';
+      return `<tr><td style="${isAdmin ? '' : 'display:none'}"><button class="btn btn-sm btn-ghost" style="color:var(--danger)" data-key="${e(k)}" onclick="Requests.deleteOrder(this.dataset.key)" title="Delete order"><i class="bi bi-trash"></i></button></td>
+        <td class="fw-semibold">${list.length > 1 ? list.length + ' entries' : e(list[0]['Token#'])}</td>
+        <td>${e(list.map(r => String(r['Posted Date'] || '')).sort().pop())}</td>
+        ${['Order Type','Customer','Web Order #','Fabric','Color','Gsm'].map(f => `<td>${join(list, f)}</td>`).join('')}
+        <td>${c ? e(c.date) : ''}</td><td>${c ? c.used : ''}</td><td>${sum('Weight S-F')}</td><td>${sum('PC S-F')}</td>
+        ${['SF Type','SF Reason','Department S-F','Requested Person'].map(f => `<td>${join(shortfalls, f)}</td>`).join('')}
+        <td><span class="badge-status ${badge}">${e(status)}</span></td><td class="fw-bold">${c ? c.actual : ''}</td>
+        <td><button class="btn btn-sm btn-ghost" data-key="${e(list[0]['Web Order #'] || list[0]['Token#'])}" onclick="Requests.showEntries(this.dataset.key)" title="Open entries to edit or approve"><i class="bi bi-list-ul"></i></button></td></tr>`;
+    }).join('') || `<tr><td colspan="20" class="text-center text-muted py-4">No shortfall requests yet</td></tr>`;
+  },
+  showEntries(order){
+    document.getElementById('reqView').value = 'all';
+    document.getElementById('reqSearch').value = order;
+    document.getElementById('reqStatusFilter').value = '';
+    this.render();
+  },
+  async deleteOrder(key){
+    const ids = APP_DATA.requests.filter(r => (Compare.key(r) || r['Token#']) === key).map(r => r['Token#']);
+    if (!ids.length || !confirm('Delete all ' + ids.length + ' record(s) of ' + key + '? This cannot be undone.')) return;
+    try {
+      await SheetSync.save('deleteRequests', ids);
+      APP_DATA.requests = APP_DATA.requests.filter(r => !ids.includes(r['Token#']));
+      Idx.cache = {};
+      Requests.render(); Dashboard.render();
+      Utils.toast('Order deleted', 'ok');
+    } catch (e) {}
+  },
   render(){
     const q = (document.getElementById('reqSearch').value || '').toLowerCase();
     const statusF = document.getElementById('reqStatusFilter').value;
@@ -1350,6 +1442,7 @@ const Requests = {
       return ['Token#','Customer','Fabric','Web Order #','Requested Person','SF Reason'].some(k => String(r[k]||'').toLowerCase().includes(q));
     }).sort((a,b) => String(b['Timestamp']||'').localeCompare(String(a['Timestamp']||'')));
 
+    if (document.getElementById('reqView').value !== 'all') return this.renderMerged(rows, q + '|' + statusF, isAdmin);
     document.getElementById('reqTableBody').innerHTML = Pager.slice('req', rows, q + '|' + statusF, 'reqTableBody', () => this.render()).map(r => {
       const status = Compare.status(r);
       const badgeClass = { Pending:'badge-pending', Approved:'badge-approved', Issued:'badge-issued', Rejected:'badge-rejected', 'Transfer Done':'badge-approved' }[status] || 'badge-pending';
