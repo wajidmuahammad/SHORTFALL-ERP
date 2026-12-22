@@ -9,8 +9,8 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script defer \1/dist/chart.umd.min.js"></script>
-<script defer \1/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 :root{
   --primary:#1B4D3E; --primary-light:#2D6B58; --primary-dark:#0F2E24;
@@ -167,33 +167,6 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 #eLog>div{background:var(--success-light);color:var(--grey-800);border-radius:10px;padding:.45rem .7rem;font-size:.78rem;
   border-left:3px solid var(--success)}
 
-/* light polish, same layout */
-#page-entry input,#page-entry .btn{transition:border-color .1s,box-shadow .1s,background-color .1s}
-#eQueue{color:var(--primary-dark);text-align:right}
-
-/* short page: everything close together */
-#page-entry{max-width:none}
-#page-entry .card{padding:.5rem .7rem;margin-bottom:.45rem!important;border-radius:10px}
-#page-entry .e-section-title,#eInfo h5{margin-bottom:.2rem!important;font-size:.85rem}
-#page-entry .form-label{margin:0 0 .1rem!important;font-size:.75rem}
-#page-entry .form-control,#eFind{padding:.3rem .55rem;font-size:.9rem;min-height:0}
-#page-entry .step{display:none}
-#page-entry .d-flex.mb-3{margin-bottom:.25rem!important}
-#eInfo .border{padding:.1rem .6rem!important}
-#eInfo .fs-4{font-size:1rem!important}
-#eSizes{gap:.3rem!important}
-#eSizes>.size-group{grid-column:1/-1;background:none;border:0;padding:0}
-#eSizes .size-group>.d-flex{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:.3rem!important}
-#eSizes input{height:32px;padding:0}
-#eSizes .size-group>.small{display:none}
-@media (min-width:900px){
-  #eForm{display:grid;grid-template-columns:3fr 2fr;gap:0 .5rem;align-items:start}
-  #eForm[style*="none"]{display:none}
-  #eFabrics{max-height:45vh;overflow:auto}
-  #eBar{grid-column:1/-1}
-}
-#eBar{padding:.4rem .8rem;bottom:.25rem}
-
 @media (max-width:576px){
   #page-entry .e-hero{padding:1rem 1.1rem}
   #eFabrics .row>div{margin-bottom:.35rem}
@@ -311,6 +284,18 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 
       <div class="page" id="page-entry" onkeydown="Entry.key(event)" oninput="Entry.tick(event)">
 
+        <div class="e-hero">
+          <h4><i class="bi bi-magic"></i> Data Entry</h4>
+          <p>Enter the order number, everything else fills itself in — just tap and save.</p>
+          <div class="e-steps" id="eStepStrip">
+            <span class="on" data-estep="1"><b>1</b>Find order</span>
+            <span data-estep="2"><b>2</b>Shortfall details</span>
+            <span data-estep="3"><b>3</b>Sizes</span>
+            <span data-estep="4"><b>4</b>Fabric weight</span>
+            <span data-estep="5"><b>5</b>Save</span>
+          </div>
+        </div>
+
         <div class="card mb-3">
           <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Type the order number or PO, then press Tab or Enter</label>
           <input class="form-control form-control-lg" id="eFind" list="dlOrders" oninput="later(() => Entry.suggest())" autocomplete="off" placeholder="🔍  e.g. 0422-1 or PO number" onchange="if (this.value.trim().toUpperCase() !== Entry.no.toUpperCase()) Entry.open(this.value)">
@@ -338,7 +323,6 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
             </div>
 
             <label class="form-label fw-semibold d-flex align-items-center mt-3"><span class="step me-2">3</span>Size quantities</label>
-            <div class="btn-group btn-group-sm mb-1" id="eScale"><button type="button" tabindex="-1" class="btn btn-outline-success" onclick="Entry.scale(0)">Letter</button><button type="button" tabindex="-1" class="btn btn-outline-success" onclick="Entry.scale(1)">Number</button><button type="button" tabindex="-1" class="btn btn-outline-success" onclick="Entry.scale(2)">Kids</button></div>
             <div class="d-flex flex-wrap gap-2" id="eSizes" oninput="Entry.total(event)"></div>
             <div class="row g-2 mt-1">
               <div class="col-md-6"><label class="form-label small mb-1">Other size (54=3, 56=4)</label><input class="form-control" id="eOther" oninput="Entry.total(event)"></div>
@@ -361,13 +345,6 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           </div>
         </div>
 
-        <details class="card mb-2"><summary class="fw-bold">⚡ Bulk entry: paste many lines from Excel</summary>
-          <div class="small text-muted my-1">Columns: Token, Order, Reason, Pcs or S=2,M=3, Weight, Fabric (leave blank if the order has one fabric). The date and team above are applied.</div>
-          <textarea class="form-control" id="eBulk" rows="6" wrap="off"></textarea>
-          <button type="button" class="btn btn-primary-dark mt-2" onclick="Entry.bulk()">Save all</button>
-          <div id="eBulkMsg" class="small mt-1"></div>
-        </details>
-        <div id="eQueue" class="small fw-bold mb-2"></div>
         <div class="card e-log-card">
           <h6 id="eCount"><i class="bi bi-trophy"></i> 0 orders saved this session</h6>
           <div id="eLog" class="small"></div>
@@ -658,14 +635,15 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
       <div class="mb-3"><label class="form-label">Password <span class="text-muted small">(leave blank to keep current)</span></label>
         <div class="password-field"><input class="form-control" id="usPassword" type="password">
         <button type="button" class="password-toggle" tabindex="-1" onclick="Utils.togglePassword('usPassword',this)"><i class="bi bi-eye"></i></button></div></div>
+      <div class="alert alert-danger mb-0" id="usError" style="display:none"></div>
     </div>
-    <div class="modal-footer"><button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary-dark" onclick="Users.save()">Save</button></div>
+    <div class="modal-footer"><button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary-dark" id="usSaveBtn" onclick="Users.save()">Save</button></div>
   </div></div>
 </div>
 
 <div class="toast-wrap" id="toastWrap"></div>
 
-<script defer \1/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 // ======================================================================
 // CONFIG — set this to your deployed Apps Script Web App URL
@@ -754,7 +732,7 @@ const Store = {
   get(){ return this.run('readonly', s => s.get('data')); },
   keep(){
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.run('readwrite', s => s.put({ rev: SheetSync.rev, requests: APP_DATA.requests, fabrics: APP_DATA.fabrics, po: APP_DATA.po }, 'data')), 1500);
+    this.timer = setTimeout(() => this.run('readwrite', s => s.put({ requests: APP_DATA.requests, fabrics: APP_DATA.fabrics, po: APP_DATA.po }, 'data')), 1500);
   },
   clear(){ clearTimeout(this.timer); return this.run('readwrite', s => s.delete('data')); }
 };
@@ -793,20 +771,17 @@ const SheetSync = {
     this.status('busy');
     if (!this.on) {
       const old = await Store.get();
-      if (old) { this.rev = old.rev; Object.assign(APP_DATA, { requests: old.requests, fabrics: old.fabrics, po: old.po }); this.cached = true; PO.rebuild(); refreshPage(); }
+      if (old) { Object.assign(APP_DATA, old); PO.rebuild(); refreshPage(); }
     }
     try {
       const before = this.writes;
-      const r = await this.call('load', { rev: this.cached || this.on ? this.rev : '' });
+      const r = await this.call('load');
       // something was saved while loading: fetch again so it is not overwritten
       if (this.pending || before !== this.writes) { await new Promise(done => setTimeout(done, 1500)); return this.load(); }
-      if (!r.same) {
-        APP_DATA.requests = r.requests || [];
-        APP_DATA.fabrics = r.fabrics || [];
-        APP_DATA.po = r.po || [];
-      }
-      this.rev = r.rev;
-      Queue.merge(); PO.rebuild();
+      APP_DATA.requests = r.requests || [];
+      APP_DATA.fabrics = r.fabrics || [];
+      APP_DATA.po = r.po || [];
+      PO.rebuild();
       this.on = true; this.status('ok'); Store.keep();
     } catch (err) { this.status('error', '⚠ ' + err.message); }
   },
@@ -823,76 +798,6 @@ const SheetSync = {
   },
   retry(){ this.load().then(refreshPage); }
 };
-
-// ---------- Save queue: screen moves on at once, the sheet is written in batches ----------
-const Queue = {
-  busy: false,
-  key(){ return 'sfQueue_' + (Auth.me ? Auth.me.username || Auth.me.name : ''); },
-  list: [],
-  all(){ return this.list; },
-  // IndexedDB holds far more than localStorage, which fills up on long lists
-  put(list){
-    this.list = list; this.show();
-    const key = this.key();
-    Store.run('readwrite', s => s.put(list, key)).then(ok => { if (!ok) Utils.toast('Browser could not keep a backup. Keep this page open until Synced', 'err'); });
-  },
-  async open(){
-    const saved = await Store.run('readonly', s => s.get(this.key())) || [];
-    const old = JSON.parse(localStorage.getItem(this.key()) || '[]');
-    localStorage.removeItem(this.key());
-    this.put(saved.concat(old));
-  },
-  session: new Map(),
-  add(items){ items.forEach(i => i.rows.forEach(r => this.session.set(r['Token#'], r))); this.put(this.all().concat(items)); APP_DATA.requests.push(...items.flatMap(i => i.rows)); Idx.cache = {}; this.flush(); },
-  merge(){
-    const server = new Set(APP_DATA.requests.map(r => r['Token#']));
-    this.session.forEach((r, t) => { if (!server.has(t)) APP_DATA.requests.push(r); });
-    const have = new Set(APP_DATA.requests.map(r => r['Token#']));
-    this.all().filter(i => !i.error).forEach(i => APP_DATA.requests.push(...i.rows.filter(r => !have.has(r['Token#']))));
-  },
-  show(){
-    const list = this.all(), bad = list.filter(i => i.error), e = Utils.escapeHtml;
-    document.getElementById('eQueue').innerHTML = (list.length - bad.length ? `⏳ ${list.length - bad.length} waiting to reach the sheet` : '✅ All saved to sheet') +
-      (bad.length ? `<div class="text-danger">${bad.map(i => `Token ${e(i.token)}: ${e(i.error)}`).join('<br>')}<br><button class="btn btn-sm btn-outline-danger" onclick="Queue.drop()">Clear this list</button></div>` : '');
-  },
-  drop(){ if (confirm('Remove failed entries? Note down the token numbers first.')) this.put(this.all().filter(i => !i.error)); },
-  async flush(){
-    if (this.busy || !Auth.creds.token) return;
-    this.busy = true;
-    try {
-      let single = 0;
-      for (;;) {
-        const wait = this.all().filter(i => !i.error);
-        if (!wait.length) break;
-        const batch = wait.slice(0, single > 0 ? 1 : 2000), ids = new Set(batch.map(i => i.id));
-        SheetSync.status('busy', '● Saving, ' + wait.length + ' left');
-        try {
-          const res = await SheetSync.call('saveRequests', batch.flatMap(i => i.rows));
-          this.put(this.all().filter(i => !ids.has(i.id)));
-          if (res.skipped && res.skipped.length) {
-            const gone = new Set(res.skipped);
-            gone.forEach(t => this.session.delete(t));
-            APP_DATA.requests = APP_DATA.requests.filter(r => !gone.has(r['Token#']));
-            Idx.cache = {};
-            Utils.toast(gone.size + ' order(s) were already in the sheet');
-          }
-          SheetSync.status('ok'); Store.keep(); single--;
-        } catch (err) {
-          if (!/already/i.test(err.message)) throw err;
-          if (batch.length > 1) { single = batch.length; continue; }
-          batch[0].rows.forEach(r => this.session.delete(r['Token#']));
-          Utils.toast(batch[0].token + ': ' + err.message, 'err');
-          this.put(this.all().map(i => ids.has(i.id) ? { ...i, error: err.message } : i));
-          APP_DATA.requests = APP_DATA.requests.filter(r => !batch[0].rows.some(x => x['Token#'] === r['Token#'] && x['Date S-F'] === r['Date S-F'] && r._new));
-          Idx.cache = {}; single--;
-        }
-      }
-    } catch (err) { SheetSync.status('error', '⚠ ' + err.message); setTimeout(() => this.flush(), 10000); }
-    finally { this.busy = false; }
-  }
-};
-addEventListener('online', () => Queue.flush());
-addEventListener('beforeunload', e => { if (Auth.me && Queue.all().some(i => !i.error)) e.preventDefault(); });
 
 // ---------- Auth ----------
 const Auth = {
@@ -928,7 +833,7 @@ const Auth = {
     document.getElementById('sidebarUserName').textContent = me.name;
     document.getElementById('sidebarUserRole').textContent = me.role === 'admin' ? 'Administrator' : 'User';
     document.querySelectorAll('.admin-only').forEach(el => el.style.display = me.role === 'admin' ? '' : 'none');
-    Queue.open().then(() => { SheetSync.load().then(refreshPage); Queue.flush(); });
+    SheetSync.load().then(refreshPage);
   },
   logout(){
     sessionStorage.removeItem('sfToken'); sessionStorage.removeItem('sfMe');
@@ -1399,27 +1304,51 @@ const TransferQuick = {
     if (!box) { box = document.createElement('div'); box.id = 'trqMsg'; this.el('trqWrap').before(box); }
     box.className = 'alert mt-3 mb-0 alert-' + type; box.textContent = text;
   },
-  // shown at once; the queue writes to the sheet in the background
+  // sends 50 orders at a time, so a long list cannot time out as one request
   async save(){
-    const todo = this.rows.filter(r => r.ok);
+    let todo = this.rows.filter(r => r.ok);
     if (!todo.length) { Utils.toast('Nothing to save. Click Preview and fix the rows shown in red', 'err'); return; }
-    const stamp = Date.now().toString(36).toUpperCase(), dates = todo.map(r => r.date).sort();
-    const items = todo.map((r, n) => {
-      const token = 'T-' + stamp + '-' + (n + 1);
-      return { id: token, token: token + ' (' + r.orderNo + ')', rows: [{
-        'Token#': token, _new: true, 'Posted Date': r.date, 'Order Type': r.info.orderType, 'Customer': r.info.customer,
+    const btn = this.el('trqSaveBtn');
+    btn.disabled = true;
+    const total = todo.length, dates = todo.map(r => r.date).sort();
+    let saved = 0, left = 0;
+    while (todo.length) {
+      const part = todo.slice(0, 50);
+      this.message('Saving ' + saved + ' of ' + total + '. Keep this page open…', 'info');
+      const data = part.map(r => ({
+        _new: true, 'Posted Date': r.date, 'Order Type': r.info.orderType, 'Customer': r.info.customer,
         'Web Order #': r.orderNo, 'Fabric': r.info.fabricNames, 'Color': r.info.color, 'Gsm': r.info.gsm, 'Uom': r.info.uom,
-        'Mrp Planweight': r.info.planWeight, 'Order Qty': r.info.planQty, 'SF Status': 'Pending',
+        'Mrp Planweight': r.info.planWeight, 'Order Qty': r.info.planQty,
         'Order Status': 'Issued', 'Issue Date': r.date, 'Issue To Transfer Kg': r.info.planWeight,
-        'Remarks': 'Auto: transfer as per plan' }] };
-    });
-    try { Queue.add(items); } catch (e) { return this.message('Not saved: ' + e.message + '. Add fewer orders at a time.', 'danger'); }
-    this.message(todo.length + ' order(s) added. Saving to the sheet in the background: wait for "Synced" before closing.', 'success');
-    this.el('trqPaste').value = ''; this.el('trqSaveWrap').style.display = 'none'; this.el('trqWrap').style.display = 'none';
-    this.rows = [];
-    Transfer.el('trFrom').value = dates[0];
-    Transfer.el('trTo').value = dates[dates.length - 1];
-    Transfer.custom();
+        'Remarks': 'Auto: transfer as per plan'
+      }));
+      try {
+        const res = await SheetSync.save('saveRequests', data);
+        APP_DATA.requests.push(...(res.requests || data));
+        Idx.cache = {};
+        saved += part.length; todo = todo.slice(part.length);
+      } catch (e) {
+        // the sheet already has this order: leave it out and carry on with the rest
+        const done = String(e.message).match(/^Order already transferred: (.*)$/);
+        const rest = done ? todo.filter(r => r.orderNo !== done[1]) : todo;
+        if (rest.length === todo.length) {
+          this.message('Saved ' + saved + ' of ' + total + '. Save stopped: ' + e.message + '. Click Fetch & Save again for the rest.', 'danger');
+          break;
+        }
+        left += todo.length - rest.length; todo = rest;
+      }
+    }
+    btn.disabled = false;
+    if (!todo.length) {
+      this.message(saved + ' order(s) saved to Transfer & Shortfall.' + (left ? ' ' + left + ' were already there.' : ''), 'success');
+      this.el('trqPaste').value = ''; this.el('trqSaveWrap').style.display = 'none'; this.el('trqWrap').style.display = 'none';
+      this.rows = [];
+    }
+    if (saved) {
+      Transfer.el('trFrom').value = dates[0];
+      Transfer.el('trTo').value = dates[dates.length - 1];
+      Requests.render(); Transfer.custom(); Dashboard.render();
+    }
   }
 };
 
@@ -1940,17 +1869,9 @@ const Entry = {
     this.summary();
     this.el('eSave').focus();
   },
-  // one size group on screen; a group that already has quantities stays visible
-  scale(i){
-    if (i !== undefined) localStorage.setItem('sfScale', i);
-    const on = Number(localStorage.getItem('sfScale') || 0);
-    [...this.el('eSizes').children].forEach((g, n) => g.style.display = n === on || [...g.querySelectorAll('input')].some(x => x.value) ? '' : 'none');
-    [...this.el('eScale').children].forEach((b, n) => b.classList.toggle('active', n === on));
-  },
   sizeBoxes(){
     this.el('eSizes').innerHTML = Object.entries(this.SCALES).map(([name, sizes]) => `<div class="w-100 size-group"><div class="small text-muted mb-1">${name}</div><div class="d-flex flex-wrap gap-2">` +
       sizes.map(s => `<div class="text-center"><div class="fw-semibold">${s}</div><input class="form-control text-center" style="width:64px" inputmode="numeric" data-size="${s}" placeholder="–" value="${Utils.escapeHtml(this.qty[s] ?? '')}"></div>`).join('') + '</div></div>').join('');
-    this.scale();
   },
   other(text){
     const re = /([^,;=:]+?)\s*[=:]\s*(\d+)/g;
@@ -1979,7 +1900,7 @@ const Entry = {
     if (e.key === 'ArrowDown' && e.target.dataset.size) {
       e.preventDefault();
       const group = e.target.closest('.size-group').nextElementSibling;
-      return (group && group.getClientRects().length ? group.querySelector('input') : this.el('eOther')).focus();
+      return (group ? group.querySelector('input') : this.el('eOther')).focus();
     }
     if (e.key !== 'Tab' && e.key !== 'Enter') return;
     if (e.ctrlKey || e.altKey || e.metaKey) {
@@ -1988,7 +1909,6 @@ const Entry = {
     }
     if (e.key === 'Enter' && e.target.tagName === 'BUTTON') return;
     const t = e.target, back = e.shiftKey;
-    if (t.id === 'eBulk') return;
     // a newly typed order is opened first; open() then moves to SF Type
     if (t.id === 'eFind' && !back && t.value.trim() && (e.key === 'Enter' || t.value.trim().toUpperCase() !== this.no.toUpperCase())) {
       e.preventDefault();
@@ -2016,7 +1936,7 @@ const Entry = {
     const g = id => this.el(id).value.trim();
     const token = g('eToken').toUpperCase();
     if (!token) return Utils.toast('Enter Token #', 'err');
-    if (/^(SF|T)-/.test(token)) return Utils.toast('SF- and T- tokens are used by the system. Enter the slip number', 'err');
+    if (token.startsWith('SF-')) return Utils.toast('SF- tokens are used by the system. Enter the slip number', 'err');
     if (APP_DATA.requests.some(r => { const t = String(r['Token#']).toUpperCase(); return t === token || t.startsWith(token + '-'); }))
       return Utils.toast('Token ' + token + ' is already used', 'err');
     const reason = g('eReason');
@@ -2030,8 +1950,11 @@ const Entry = {
       ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight'].forEach(k => row[k] = x.f[k]);
       return row;
     });
+    btn.disabled = true;
     try {
-      Queue.add([{ id: Date.now() + token, token, rows: data }]);
+      const res = await SheetSync.save('saveRequests', data);
+      APP_DATA.requests.push(...(res.requests || data));
+      Idx.cache = {};
       Utils.rememberList('reqPersons', g('ePerson'));
       Utils.rememberList('sfTypes', g('eType'));
       Utils.rememberList('sfDepts', g('eDept'));
@@ -2044,33 +1967,7 @@ const Entry = {
       setTimeout(() => btn.classList.remove('pulse'), 500);
       Utils.toast('Saved', 'ok');
       this.next();
-    } catch (e) { Utils.toast('Not saved: ' + e.message, 'err'); }
-  },
-  // Excel lines: Token, Order, Reason, Pcs or sizes, Weight, Fabric
-  bulk(){
-    const box = this.el('eBulk'), g = id => this.el(id).value.trim();
-    const used = new Set(APP_DATA.requests.map(r => String(r['Token#']).toUpperCase().replace(/-\d+$/, '')));
-    APP_DATA.requests.forEach(r => used.add(String(r['Token#']).toUpperCase()));
-    const items = [], bad = [], errors = [];
-    box.value.split('\n').forEach((line, n) => {
-      if (!line.trim()) return;
-      const [token, order, reason, qty, wt, fab] = line.split('\t').concat(Array(6).fill('')).map(v => v.trim());
-      const T = token.toUpperCase(), lines = Idx.get('fabrics', order);
-      const hits = fab ? lines.filter(l => String(l['Fabric']).toUpperCase().includes(fab.toUpperCase())) : lines;
-      const sizes = /[=:]/.test(qty) ? this.other(qty) : null;
-      const pcs = sizes ? sizes.reduce((a, x) => a + x[1], 0) : Number(qty);
-      const err = !T || /^(SF|T)-/.test(T) ? 'invalid token' : used.has(T) ? 'token already used' : !lines.length ? 'order not found' :
-        hits.length !== 1 ? 'enter the fabric name' : !reason ? 'reason is empty' : !(pcs > 0) ? 'invalid quantity' : wt && isNaN(Number(wt)) ? 'invalid weight' : '';
-      if (err) { bad.push(line); errors.push(`Line ${n + 1}: ${err}`); return; }
-      used.add(T);
-      const f = hits[0], row = { 'Token#': T, _new: true, 'SF Reason': reason, 'Order Qty': f['Pcs'], 'PC S-F': String(pcs), 'Size S-F': sizes ? sizes.map(x => x.join('=')).join(', ') : qty,
-        'Weight S-F': wt, 'Remarks': '', 'Order Status': 'Pending', 'SF Status': 'Pending', 'Date S-F': g('eDate'), 'SF Type': g('eType'), 'Department S-F': g('eDept'), 'Requested Person': g('ePerson') };
-      ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight'].forEach(k => row[k] = f[k]);
-      items.push({ id: n + '-' + Date.now() + T, token: T, rows: [row] });
-    });
-    if (items.length) { try { Queue.add(items); } catch (e) { return Utils.toast('Browser storage is full. Paste fewer lines', 'err'); } }
-    box.value = bad.join('\n');
-    this.el('eBulkMsg').textContent = `${items.length} saved, ${bad.length} with errors. ${errors.slice(0, 15).join(' | ')}`;
+    } catch (e) {} finally { btn.disabled = false; }
   }
 };
 
@@ -2148,26 +2045,40 @@ const Users = {
     document.getElementById('usName').value = u ? u.name : '';
     document.getElementById('usRole').value = u ? u.role : 'user';
     document.getElementById('usPassword').value = '';
+    this.error('');
     new bootstrap.Modal(document.getElementById('userModal')).show();
   },
+  // shown inside the window, where it cannot be missed
+  error(text){
+    const box = document.getElementById('usError');
+    box.textContent = text; box.style.display = text ? '' : 'none';
+  },
   async save(){
-    const username = document.getElementById('usUsername').value.trim().toLowerCase();
-    const name = document.getElementById('usName').value.trim();
+    const editing = document.getElementById('usOrigUsername').value;
+    // "Ali Khan" becomes "ali.khan": the sheet allows no spaces in a username
+    const username = editing || document.getElementById('usUsername').value.trim().toLowerCase().replace(/\s+/g, '.');
+    const name = document.getElementById('usName').value.trim() || username;
     const role = document.getElementById('usRole').value;
     const pass = document.getElementById('usPassword').value;
-    if (!username || !name) { Utils.toast('Username and name are required', 'err'); return; }
-    const existing = this.list.find(u => u.username === username);
-    if (!existing && !pass) { Utils.toast('Password is required for a new user', 'err'); return; }
-    const rec = { username, name, role, perms:{} };
-    if (pass) rec.passwordHash = await Utils.sha256(pass);
-    const next = this.list.filter(u => u.username !== username);
-    next.push(rec);
+    if (!username) return this.error('Username is required');
+    if (!/^[a-z0-9._-]+$/.test(username)) return this.error('Username can only have English letters, numbers, dot, dash and underscore');
+    if (!editing && this.list.some(u => u.username === username)) return this.error('Username "' + username + '" already exists');
+    if (!editing && !pass) return this.error('Password is required for a new user');
+    const btn = document.getElementById('usSaveBtn');
+    btn.disabled = true;
+    this.error('');
     try {
-      await SheetSync.call('saveUsers', next);
+      const rec = { username, name, role, perms:{} };
+      if (pass) rec.passwordHash = await Utils.sha256(pass);
+      // start from the sheet's current list, so no user is dropped by an old screen
+      this.list = (await SheetSync.call('getUsers')).users;
+      await SheetSync.call('saveUsers', this.list.filter(u => u.username !== username).concat(rec));
       bootstrap.Modal.getInstance(document.getElementById('userModal')).hide();
       Users.render();
-      Utils.toast('User saved', 'ok');
-    } catch (e) { Utils.toast(e.message, 'err'); }
+      Utils.toast('User saved: ' + username, 'ok');
+    } catch (e) {
+      this.error(e.message === 'DENIED' ? 'This login is not allowed to add users. Logout, then login as Admin.' : 'Not saved: ' + e.message);
+    } finally { btn.disabled = false; }
   },
   async delete_(username){
     if (!confirm('Delete user ' + username + '?')) return;
