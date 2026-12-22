@@ -864,11 +864,18 @@ const Queue = {
       for (;;) {
         const wait = this.all().filter(i => !i.error);
         if (!wait.length) break;
-        const batch = wait.slice(0, single > 0 ? 1 : 200), ids = new Set(batch.map(i => i.id));
-        SheetSync.status('busy');
+        const batch = wait.slice(0, single > 0 ? 1 : 2000), ids = new Set(batch.map(i => i.id));
+        SheetSync.status('busy', '● Saving, ' + wait.length + ' left');
         try {
-          await SheetSync.call('saveRequests', batch.flatMap(i => i.rows));
+          const res = await SheetSync.call('saveRequests', batch.flatMap(i => i.rows));
           this.put(this.all().filter(i => !ids.has(i.id)));
+          if (res.skipped && res.skipped.length) {
+            const gone = new Set(res.skipped);
+            gone.forEach(t => this.session.delete(t));
+            APP_DATA.requests = APP_DATA.requests.filter(r => !gone.has(r['Token#']));
+            Idx.cache = {};
+            Utils.toast(gone.size + ' order(s) were already in the sheet');
+          }
           SheetSync.status('ok'); Store.keep(); single--;
         } catch (err) {
           if (!/already/i.test(err.message)) throw err;
