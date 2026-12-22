@@ -317,8 +317,8 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         </div>
 
         <div class="card mb-3">
-          <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Type the order number, then press Enter</label>
-          <input class="form-control form-control-lg" id="eFind" list="dlOrders" autocomplete="off" placeholder="🔍  e.g. 0422-1" onchange="Entry.open(this.value)">
+          <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Type the order number or PO, then press Enter</label>
+          <input class="form-control form-control-lg" id="eFind" list="dlOrders" autocomplete="off" placeholder="🔍  e.g. 0422-1 or PO number" onchange="Entry.open(this.value)">
           <datalist id="dlOrders"></datalist>
         </div>
 
@@ -369,13 +369,16 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           <div class="d-flex flex-wrap gap-2">
             <button class="btn btn-sm btn-ghost" onclick="document.getElementById('fabFile').click()"><i class="bi bi-upload"></i> Upload Excel</button>
             <input type="file" id="fabFile" accept=".xlsx,.xls" style="display:none" onchange="Fabrics.import_(this)">
+            <button class="btn btn-sm btn-ghost" onclick="document.getElementById('poFile').click()"><i class="bi bi-upload"></i> Upload PO List</button>
+            <input type="file" id="poFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="PO.importFile(this)">
+            <button class="btn btn-sm btn-ghost" onclick="PO.openPaste()"><i class="bi bi-clipboard"></i> Paste PO List</button>
             <button class="btn btn-sm btn-ghost" onclick="Fabrics.export_()"><i class="bi bi-download"></i> Download Excel</button>
             <button class="btn btn-sm btn-primary-dark" onclick="Fabrics.open()"><i class="bi bi-plus-lg"></i> New Order</button>
           </div>
         </div>
         <div class="small text-muted mb-2" id="fabTotals"></div>
         <div class="card p-0"><div class="table-wrapper"><table class="data-table">
-          <thead><tr><th>Posted Date</th><th>Order Type</th><th>Customer</th><th>Web Order #</th><th>Fabric</th><th>Color</th><th>Gsm</th><th>Uom</th><th>Mrp Planweight</th><th>Order Qty</th><th></th></tr></thead>
+          <thead><tr><th>Posted Date</th><th>Order Type</th><th>Customer</th><th>Web Order #</th><th>PO</th><th>Fabric</th><th>Color</th><th>Gsm</th><th>Uom</th><th>Mrp Planweight</th><th>Order Qty</th><th></th></tr></thead>
           <tbody id="fabBody"></tbody>
         </table></div></div>
       </div>
@@ -619,6 +622,17 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
   </div></div>
 </div>
 
+<div class="modal fade" id="poModal" tabindex="-1">
+  <div class="modal-dialog modal-lg"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Paste PO List</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <p class="small text-muted mb-2">Paste rows copied from Excel/WhatsApp — Web Order # in one column, PO in the next (tab, comma or space separated). A header row is fine, it's detected automatically.</p>
+      <textarea class="form-control" id="poPasteBox" rows="12" style="font-family:var(--font-mono)" placeholder="DT26-0422-1&#9;PO-11234&#10;DT26-0419-1&#9;PO-11235"></textarea>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary-dark" onclick="PO.savePaste()">Match PO Numbers</button></div>
+  </div></div>
+</div>
+
 <datalist id="dlReason"></datalist>
 <!-- ============ USER MODAL ============ -->
 <div class="modal fade" id="userModal" tabindex="-1">
@@ -683,7 +697,7 @@ const Utils = {
 };
 
 // ---------- App data ----------
-const APP_DATA = { requests: [], fabrics: [] };
+const APP_DATA = { requests: [], fabrics: [], po: [] };
 
 // ---------- Network helper: turns a raw fetch into JSON, with a clear error if the
 // backend ever answers with an HTML/error page instead of JSON (wrong deployment URL,
@@ -734,6 +748,8 @@ const SheetSync = {
       const r = await this.call('load');
       APP_DATA.requests = r.requests || [];
       APP_DATA.fabrics = r.fabrics || [];
+      APP_DATA.po = r.po || [];
+      PO.rebuild();
       this.on = true; this.status('ok');
     } catch (err) { this.status('error', '⚠ ' + err.message); }
   },
@@ -1321,9 +1337,11 @@ const Fabrics = {
   LINE: ['Fabric','Color','Gsm','Uom','Mrp Planweight'],
   editing: [],
   // same order + fabric + color + gsm = same line, whatever the spacing or case
-  key(r){ return [this.flat(r['Web Order #']), ...['Fabric','Color','Gsm'].map(k => String(r[k] ?? '').replace(/\s+/g,' ').trim().toUpperCase())].join('|'); },
+  // a line is a duplicate only when Web Order #, Fabric, Color AND Weight all match; any one different = a new line
+  key(r){ return [this.flat(r['Web Order #']), ...['Fabric','Color'].map(k => String(r[k] ?? '').replace(/\s+/g,' ').trim().toUpperCase()), Utils.num(r['Mrp Planweight']).toFixed(3)].join('|'); },
   flat(no){ return String(no).toUpperCase().replace(/[^A-Z0-9]/g, ''); },
   orderRows(no){ const n = String(no).trim().toUpperCase(); return APP_DATA.fabrics.filter(r => String(r['Web Order #']).trim().toUpperCase() === n); },
+  knownSet(){ return new Set(APP_DATA.fabrics.map(r => this.flat(r['Web Order #']))); },
   render(){
     const q = document.getElementById('fabSearch').value.toLowerCase();
     const groups = new Map();
@@ -1334,17 +1352,21 @@ const Fabrics = {
       groups.get(no).push(r);
     });
     let kg = 0, pcs = 0, lines = 0, html = '';
+    const headA = this.HEAD.slice(0, 4), headB = this.HEAD.slice(4, -1); // split either side of Web Order # so PO can sit between them
     [...groups].sort((a,b) => String(b[1][0]['Posted Date']).localeCompare(String(a[1][0]['Posted Date']))).forEach(([no, rows]) => {
       let w = 0, p = 0;
       rows.forEach((r, i) => {
         w += Utils.num(r['Mrp Planweight']); p = Math.max(p, Utils.num(r['Pcs'])); lines++;
-        html += '<tr>' + this.HEAD.slice(0,-1).map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('') + (i ? '' : `<td rowspan="${rows.length}">${Utils.escapeHtml(r['Pcs'])}</td>`) +
+        html += '<tr>' + headA.map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('')
+          + (i ? '' : `<td rowspan="${rows.length}">${PO.cell(no)}</td>`)
+          + headB.map(h => `<td>${Utils.escapeHtml(r[h])}</td>`).join('')
+          + (i ? '' : `<td rowspan="${rows.length}">${Utils.escapeHtml(r['Pcs'])}</td>`) +
           `<td>${i ? '' : `<button class="btn btn-sm btn-ghost" title="Edit order" data-order="${Utils.escapeHtml(no)}" onclick="Fabrics.open(this.dataset.order)"><i class="bi bi-pencil"></i></button>`}</td></tr>`;
       });
       kg += w; pcs += p;
-      if (rows.length > 1) html += `<tr class="fw-semibold"><td colspan="8" class="text-end">${Utils.escapeHtml(no)} total</td><td>${w.toFixed(3)}</td><td></td><td></td></tr>`;
+      if (rows.length > 1) html += `<tr class="fw-semibold"><td colspan="9" class="text-end">${Utils.escapeHtml(no)} total</td><td>${w.toFixed(3)}</td><td></td><td></td></tr>`;
     });
-    document.getElementById('fabBody').innerHTML = html || '<tr><td colspan="11" class="text-center text-muted py-4">No orders yet. Upload an Excel file or add a new order.</td></tr>';
+    document.getElementById('fabBody').innerHTML = html || '<tr><td colspan="12" class="text-center text-muted py-4">No orders yet. Upload an Excel file or add a new order.</td></tr>';
     document.getElementById('fabTotals').textContent = `${groups.size} orders · ${lines} lines · Plan weight ${kg.toFixed(3)} · ${pcs} pcs`;
   },
   open(no){
@@ -1380,7 +1402,7 @@ const Fabrics = {
       return o;
     }).filter(o => o['Fabric']);
     if (!rows.length) return Utils.toast('Add at least one fabric line', 'err');
-    if (new Set(rows.map(r => this.key(r))).size < rows.length) return Utils.toast('Same fabric, color and GSM is entered twice', 'err');
+    if (new Set(rows.map(r => this.key(r))).size < rows.length) return Utils.toast('Same fabric, color and weight is entered twice', 'err');
     const have = new Set(APP_DATA.fabrics.filter(r => !this.editing.includes(r)).map(r => this.key(r)));
     const again = rows.find(r => have.has(this.key(r)));
     if (again) return Utils.toast('Already saved for this order: ' + again['Fabric'], 'err');
@@ -1409,11 +1431,10 @@ const Fabrics = {
       const line = JSON.stringify(o);
       if (lines.has(line)) return; // exact copy of a row: count once
       lines.add(line);
+      // Web Order # + Fabric + Color + Weight all the same = a true duplicate line: keep the higher Pcs, don't add it again.
+      // If even the weight is different, it's a distinct line and goes in as its own row.
       const k = this.key(o), seen = map.get(k);
-      if (seen) {
-        seen['Mrp Planweight'] = +(Utils.num(seen['Mrp Planweight']) + Utils.num(o['Mrp Planweight'])).toFixed(3);
-        seen['Pcs'] = Math.max(Utils.num(seen['Pcs']), Utils.num(o['Pcs']));
-      }
+      if (seen) seen['Pcs'] = Math.max(Utils.num(seen['Pcs']), Utils.num(o['Pcs']));
       else map.set(k, o);
     });
     return { rows: [...map.values()], skipped, merged: sheetRows.length - skipped - map.size };
@@ -1436,16 +1457,109 @@ const Fabrics = {
     finally { input.value = ''; }
   },
   export_(){
-    const data = APP_DATA.fabrics.map(r => this.HEAD.map(h => {
-      if (h === 'Posted Date' && /^\d{4}-\d\d-\d\d$/.test(r[h])) return { t:'n', v: Date.parse(r[h]) / 86400000 + 25569, z:'yyyy-mm-dd' };
-      if (['Gsm','Mrp Planweight','Pcs'].includes(h) && r[h] !== '') return Utils.num(r[h]);
-      return r[h] ?? '';
-    }));
-    const ws = XLSX.utils.aoa_to_sheet([this.HEAD, ...data]);
-    ws['!cols'] = [12,14,26,16,30,14,7,6,16,8].map(wch => ({ wch }));
+    const data = APP_DATA.fabrics.map(r => {
+      const row = this.HEAD.map(h => {
+        if (h === 'Posted Date' && /^\d{4}-\d\d-\d\d$/.test(r[h])) return { t:'n', v: Date.parse(r[h]) / 86400000 + 25569, z:'yyyy-mm-dd' };
+        if (['Gsm','Mrp Planweight','Pcs'].includes(h) && r[h] !== '') return Utils.num(r[h]);
+        return r[h] ?? '';
+      });
+      const po = PO.map[this.flat(r['Web Order #'])];
+      row.splice(4, 0, po || ((APP_DATA.po && APP_DATA.po.length) ? 'Not found' : ''));
+      return row;
+    });
+    const head = [...this.HEAD]; head.splice(4, 0, 'PO');
+    const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
+    ws['!cols'] = [12,14,26,16,14,30,14,7,6,16,8].map(wch => ({ wch }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'fabrics');
     XLSX.writeFile(wb, 'Fabric_details-' + Utils.todayISO() + '.xlsx');
+  }
+};
+
+// ---------- PO numbers: uploaded/pasted separately, matched to Fabric Details by Web Order # ----------
+// Saved to the "PO" sheet on the backend (via SheetSync), so the list is the same for everyone on any device.
+const PO = {
+  map: {},
+  // rebuilds the lookup map from APP_DATA.po (called after every load/save)
+  rebuild(){
+    this.map = {};
+    (APP_DATA.po || []).forEach(r => {
+      const no = r['Web Order #'], po = r['PO'];
+      if (no && po) this.map[Fabrics.flat(no)] = po;
+    });
+  },
+  // cell shown in the Fabric Details table for a given Web Order #
+  cell(no){
+    const po = this.map[Fabrics.flat(no)];
+    if (po) return Utils.escapeHtml(po);
+    return (APP_DATA.po && APP_DATA.po.length) ? '<span class="text-danger">Not found</span>' : '';
+  },
+  splitLine(line){
+    if (line.includes('\t')) return line.split('\t');
+    if (line.includes(',')) return line.split(',');
+    return line.trim().split(/\s+/);
+  },
+  // [[webOrder, po], ...] -> rows ready to send; blank pairs AND any Web Order # not present in
+  // Fabric Details are dropped here, before anything is sent to the sheet — extra/unmatched PO
+  // numbers are never fetched and never saved.
+  rowsFromPairs(pairs){
+    const known = Fabrics.knownSet();
+    return pairs.map(p => ({ 'Web Order #': String((p && p[0]) ?? '').trim(), 'PO': String((p && p[1]) ?? '').trim() }))
+      .filter(r => r['Web Order #'] && r['PO'] && known.has(Fabrics.flat(r['Web Order #'])));
+  },
+  async send(rows){
+    const res = await SheetSync.save('savePO', { rows });
+    APP_DATA.po = res.po || APP_DATA.po;
+    this.rebuild();
+    Fabrics.render();
+  },
+  openPaste(){
+    document.getElementById('poPasteBox').value = '';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('poModal')).show();
+  },
+  async savePaste(){
+    const text = document.getElementById('poPasteBox').value;
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (!lines.length) return Utils.toast('Paste some rows first', 'err');
+    let pairs = lines.map(l => this.splitLine(l).map(c => c.trim()));
+    if (pairs.length && /order|^po\b/i.test(pairs[0].join(' '))) pairs = pairs.slice(1); // drop a header row if present
+    const total = pairs.filter(p => p[0] && p[1]).length;
+    const rows = this.rowsFromPairs(pairs);
+    const ignored = total - rows.length;
+    if (!rows.length) return Utils.toast(ignored ? `${ignored} row(s) ignored — order not in Fabric Details` : 'No valid Web Order # / PO pairs found', 'err');
+    try {
+      await this.send(rows);
+      bootstrap.Modal.getInstance(document.getElementById('poModal'))?.hide();
+      Utils.toast(`${rows.length} PO number(s) matched` + (ignored ? `, ${ignored} ignored (order not in Fabric Details)` : ''), 'ok');
+    } catch (e) {}
+  },
+  async importFile(input){
+    const file = input.files[0];
+    if (!file) return;
+    try {
+      let rows;
+      if (/\.csv$/i.test(file.name)) {
+        rows = (await file.text()).split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => this.splitLine(l));
+      } else {
+        const wb = XLSX.read(await file.arrayBuffer(), { type:'array' });
+        rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, defval:'' })
+          .filter(r => r.some(c => String(c).trim()));
+      }
+      if (!rows.length) return Utils.toast('Empty file', 'err');
+      const header = rows[0].map(c => String(c).trim().toLowerCase());
+      let noIdx = header.findIndex(k => /web\s*order|order\s*#|order\s*no/.test(k));
+      let poIdx = header.findIndex(k => /^po\b|p\.?o\.?\s*#?$|purchase\s*order/.test(k));
+      let start = 1;
+      if (noIdx === -1 || poIdx === -1) { noIdx = 0; poIdx = 1; start = 0; } // no recognisable header: assume col A / col B
+      const pairs = rows.slice(start).map(r => [r[noIdx], r[poIdx]]);
+      const total = pairs.filter(p => p[0] && p[1]).length;
+      const sendRows = this.rowsFromPairs(pairs);
+      const ignored = total - sendRows.length;
+      if (!sendRows.length) return Utils.toast(ignored ? `${ignored} row(s) ignored — order not in Fabric Details` : 'No valid Web Order # / PO pairs found', 'err');
+      await this.send(sendRows);
+      Utils.toast(`${sendRows.length} PO number(s) matched` + (ignored ? `, ${ignored} ignored (order not in Fabric Details)` : ''), 'ok');
+    } catch (e) { Utils.toast(e.message, 'err'); }
+    finally { input.value = ''; }
   }
 };
 
@@ -1458,8 +1572,12 @@ const Entry = {
     if (!this.el('eDate').value) this.el('eDate').value = Utils.todayISO();
     Utils.fillDatalist('dlPerson','reqPersons');
     Utils.fillDatalist('dlSFType','sfTypes'); Utils.fillDatalist('dlDept','sfDepts'); Utils.fillDatalist('dlReason','sfReasons');
+    // shows both the Web Order # and its PO (if matched) in the suggestion list, and lets typing either one find it
     const orders = new Map(APP_DATA.fabrics.map(f => [String(f['Web Order #']), f['Customer']]));
-    this.el('dlOrders').innerHTML = [...orders].map(([n,c]) => `<option value="${Utils.escapeHtml(n)}">${Utils.escapeHtml(c)}</option>`).join('');
+    this.el('dlOrders').innerHTML = [...orders].map(([n,c]) => {
+      const po = PO.map[Fabrics.flat(n)];
+      return `<option value="${Utils.escapeHtml(n)}">${Utils.escapeHtml(n)} — ${Utils.escapeHtml(c)}${po ? ' — PO: ' + Utils.escapeHtml(po) : ''}</option>`;
+    }).join('');
   },
   // lights up the little step pills in the hero banner
   step(n){
@@ -1472,8 +1590,13 @@ const Entry = {
     if (!t) return;
     const nos = [...new Set(APP_DATA.fabrics.map(f => String(f['Web Order #'])))];
     const exact = nos.find(n => n.toUpperCase() === t);
-    const hits = exact ? [exact] : nos.filter(n => n.toUpperCase().includes(t));
-    if (hits.length !== 1) return Utils.toast(hits.length ? hits.length + ' orders match. Type more' : 'Order not found in Fabric Details', 'err');
+    let hits = exact ? [exact] : nos.filter(n => n.toUpperCase().includes(t));
+    // not found (or ambiguous) by order number — also try matching by PO
+    if (!exact && hits.length !== 1) {
+      const byPO = nos.filter(n => String(PO.map[Fabrics.flat(n)] || '').toUpperCase().includes(t));
+      if (byPO.length) hits = byPO;
+    }
+    if (hits.length !== 1) return Utils.toast(hits.length ? hits.length + ' orders match. Type more' : 'Order not found by order # or PO', 'err');
     const e = Utils.escapeHtml, lines = Fabrics.orderRows(hits[0]), f = lines[0];
     this.no = hits[0]; this.qty = {};
     this.el('eFind').value = this.no;
