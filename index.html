@@ -2021,7 +2021,7 @@ const Entry = {
     const g = id => this.el(id).value.trim();
     const token = g('eToken').toUpperCase();
     if (!token) return Utils.toast('Enter Token #', 'err');
-    if (token.startsWith('SF-')) return Utils.toast('SF- tokens are used by the system. Enter the slip number', 'err');
+    if (/^(SF|T)-/.test(token)) return Utils.toast('SF- and T- tokens are used by the system. Enter the slip number', 'err');
     if (APP_DATA.requests.some(r => { const t = String(r['Token#']).toUpperCase(); return t === token || t.startsWith(token + '-'); }))
       return Utils.toast('Token ' + token + ' is already used', 'err');
     const reason = g('eReason');
@@ -2064,7 +2064,7 @@ const Entry = {
       const hits = fab ? lines.filter(l => String(l['Fabric']).toUpperCase().includes(fab.toUpperCase())) : lines;
       const sizes = /[=:]/.test(qty) ? this.other(qty) : null;
       const pcs = sizes ? sizes.reduce((a, x) => a + x[1], 0) : Number(qty);
-      const err = !T || T.startsWith('SF-') ? 'invalid token' : used.has(T) ? 'token already used' : !lines.length ? 'order not found' :
+      const err = !T || /^(SF|T)-/.test(T) ? 'invalid token' : used.has(T) ? 'token already used' : !lines.length ? 'order not found' :
         hits.length !== 1 ? 'enter the fabric name' : !reason ? 'reason is empty' : !(pcs > 0) ? 'invalid quantity' : wt && isNaN(Number(wt)) ? 'invalid weight' : '';
       if (err) { bad.push(line); errors.push(`Line ${n + 1}: ${err}`); return; }
       used.add(T);
