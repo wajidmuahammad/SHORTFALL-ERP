@@ -828,8 +828,20 @@ const SheetSync = {
 const Queue = {
   busy: false,
   key(){ return 'sfQueue_' + (Auth.me ? Auth.me.username || Auth.me.name : ''); },
-  all(){ return JSON.parse(localStorage.getItem(this.key()) || '[]'); },
-  put(list){ localStorage.setItem(this.key(), JSON.stringify(list)); this.show(); },
+  list: [],
+  all(){ return this.list; },
+  // IndexedDB holds far more than localStorage, which fills up on long lists
+  put(list){
+    this.list = list; this.show();
+    const key = this.key();
+    Store.run('readwrite', s => s.put(list, key)).then(ok => { if (!ok) Utils.toast('Browser could not keep a backup. Keep this page open until Synced', 'err'); });
+  },
+  async open(){
+    const saved = await Store.run('readonly', s => s.get(this.key())) || [];
+    const old = JSON.parse(localStorage.getItem(this.key()) || '[]');
+    localStorage.removeItem(this.key());
+    this.put(saved.concat(old));
+  },
   session: new Map(),
   add(items){ items.forEach(i => i.rows.forEach(r => this.session.set(r['Token#'], r))); this.put(this.all().concat(items)); APP_DATA.requests.push(...items.flatMap(i => i.rows)); Idx.cache = {}; this.flush(); },
   merge(){
@@ -909,8 +921,7 @@ const Auth = {
     document.getElementById('sidebarUserName').textContent = me.name;
     document.getElementById('sidebarUserRole').textContent = me.role === 'admin' ? 'Administrator' : 'User';
     document.querySelectorAll('.admin-only').forEach(el => el.style.display = me.role === 'admin' ? '' : 'none');
-    SheetSync.load().then(refreshPage);
-    Queue.show(); Queue.flush();
+    Queue.open().then(() => { SheetSync.load().then(refreshPage); Queue.flush(); });
   },
   logout(){
     sessionStorage.removeItem('sfToken'); sessionStorage.removeItem('sfMe');
