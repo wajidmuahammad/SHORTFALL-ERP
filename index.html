@@ -134,11 +134,13 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 #eInfo .border{border:1px solid var(--grey-200)!important;border-radius:14px!important;background:var(--grey-50);min-width:120px}
 #eInfo h5{color:var(--primary-dark);font-weight:800}
 
-/* size grid: big tactile pads */
-#eSizes{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:.55rem}
-#eSizes>div{background:var(--grey-50);border:1px solid var(--grey-200);border-radius:12px;padding:.45rem .3rem;transition:all .15s}
-#eSizes>div:has(input:not(:placeholder-shown)):has(input:not([value=""])){border-color:#A3D1C1}
-#eSizes input{width:100%!important;height:46px;font-size:1.05rem;border-radius:9px!important;text-align:center}
+/* size rows: one horizontal line per scale */
+#eSizes{display:flex!important;flex-direction:column;gap:.35rem!important}
+#eSizes .size-group{display:flex;align-items:center;gap:.6rem}
+#eSizes .size-group>div:first-child{width:92px;flex-shrink:0;margin:0!important;font-weight:600}
+#eSizes .size-group>div:last-child{flex:1;gap:.3rem!important;min-width:0}
+#eSizes .size-group>div>div{flex:1 1 44px;max-width:64px;background:var(--grey-50);border:1px solid var(--grey-200);border-radius:8px;padding:2px;font-size:.78rem}
+#eSizes input{width:100%!important;height:34px;padding:0;border-radius:6px!important;text-align:center}
 
 /* fabric picker: tap-to-select cards instead of plain rows */
 #eFabrics{display:flex;flex-direction:column;gap:.6rem}
@@ -166,6 +168,30 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
 #eLog{display:flex;flex-direction:column;gap:.4rem;margin-top:.6rem;max-height:220px;overflow:auto}
 #eLog>div{background:var(--success-light);color:var(--grey-800);border-radius:10px;padding:.45rem .7rem;font-size:.78rem;
   border-left:3px solid var(--success)}
+
+/* compact horizontal layout */
+#page-entry{max-width:1400px}
+#page-entry .e-hero{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding:.6rem 1rem;margin-bottom:.6rem;border-radius:12px}
+#page-entry .e-hero p{display:none}
+#page-entry .e-hero h4,#page-entry .e-steps{margin:0}
+#page-entry .card{padding:.7rem .9rem;border-radius:12px}
+#page-entry .mb-3{margin-bottom:.6rem!important}
+#page-entry .mt-3{margin-top:.5rem!important}
+#page-entry .step{width:24px;height:24px;border-radius:7px;font-size:.75rem}
+#page-entry .e-section-title{margin-bottom:.5rem}
+#page-entry .form-control-lg,#eFind{font-size:1rem;padding:.4rem .7rem;border-radius:10px}
+.e-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:.6rem;margin-bottom:.6rem}
+#page-entry .e-top>.card{margin:0!important}
+#eInfo{width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem}
+#eInfo h5{margin:0!important}
+#eInfo .border{display:flex;align-items:center;gap:.5rem;padding:.3rem .7rem!important}
+#eInfo .fs-4{font-size:1.05rem!important}
+#eInfo .btn-lg{font-size:.9rem;padding:.35rem .8rem}
+#eFabrics{gap:.35rem}
+#eFabrics>div{padding:.4rem .7rem!important}
+#eBar{padding:.5rem .9rem;margin-bottom:.6rem;bottom:.4rem}
+@media (max-width:992px){.e-top{grid-template-columns:1fr}}
+@media (max-width:576px){#eSizes .size-group{flex-direction:column;align-items:stretch;gap:.2rem}}
 
 @media (max-width:576px){
   #page-entry .e-hero{padding:1rem 1.1rem}
@@ -296,8 +322,9 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           </div>
         </div>
 
+        <div class="e-top">
         <div class="card mb-3">
-          <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Type the order number or PO, then press Tab or Enter</label>
+          <label class="form-label fw-semibold d-flex align-items-center"><span class="step me-2">1</span>Order # or PO, then Tab / Enter</label>
           <input class="form-control form-control-lg" id="eFind" list="dlOrders" oninput="later(() => Entry.suggest())" autocomplete="off" placeholder="🔍  e.g. 0422-1 or PO number" onchange="if (this.value.trim().toUpperCase() !== Entry.no.toUpperCase()) Entry.open(this.value)">
           <datalist id="dlOrders"></datalist>
         </div>
@@ -305,11 +332,12 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
         <div class="card mb-3 e-quick">
           <div class="e-section-title"><i class="bi bi-sliders"></i> Today's date &amp; team</div>
           <div class="row g-2">
-            <div class="col-6 col-md-3"><label class="form-label small mb-1">Date S-F</label><input class="form-control" id="eDate" type="date" tabindex="-1"></div>
+            <div class="col-6 col-md-3"><label class="form-label small mb-1">Date S-F</label><input class="form-control" id="eDate" inputmode="numeric" maxlength="10" placeholder="DD/MM/YYYY" autocomplete="off" oninput="Entry.maskDate(this)"></div>
             <div class="col-6 col-md-3"><label class="form-label small mb-1">SF Type</label><input class="form-control" id="eType" list="dlSFType"></div>
             <div class="col-6 col-md-3"><label class="form-label small mb-1">Department</label><input class="form-control" id="eDept" list="dlDept"></div>
             <div class="col-6 col-md-3"><label class="form-label small mb-1">Requested Person</label><input class="form-control" id="ePerson" list="dlPerson"></div>
           </div>
+        </div>
         </div>
 
         <div id="eForm" style="display:none">
@@ -321,13 +349,13 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
               <div class="col-md-6"><label class="form-label small mb-1 text-muted">Token # (from the shortfall slip)</label><input class="form-control form-control-lg" id="eToken" autocomplete="off" placeholder="Enter token no."></div>
               <div class="col-md-6"><label class="form-label small mb-1 text-danger fw-semibold">Shortfall Reason *</label><input class="form-control form-control-lg" id="eReason" list="dlReason" autocomplete="off" placeholder="Pick or type a reason"></div>
             </div>
+            <div class="row g-2 mt-1">
+              <div class="col-md-6"><label class="form-label small mb-1">Other size (LY,25,MY,20)</label><input class="form-control" id="eOther" autocomplete="off" placeholder="LY,25,MY,20" oninput="Entry.total(event)"><div id="eSplit" class="small mt-1"></div></div>
+              <div class="col-md-6"><label class="form-label small mb-1">Total shortfall pcs</label><input class="form-control form-control-lg fw-bold" id="ePcs" inputmode="numeric"></div>
+            </div>
 
             <label class="form-label fw-semibold d-flex align-items-center mt-3"><span class="step me-2">3</span>Size quantities</label>
             <div class="d-flex flex-wrap gap-2" id="eSizes" oninput="Entry.total(event)"></div>
-            <div class="row g-2 mt-1">
-              <div class="col-md-6"><label class="form-label small mb-1">Other size (54=3, 56=4)</label><input class="form-control" id="eOther" oninput="Entry.total(event)"></div>
-              <div class="col-md-3"><label class="form-label small mb-1">Total shortfall pcs</label><input class="form-control form-control-lg fw-bold" id="ePcs" inputmode="numeric"></div>
-            </div>
           </div>
 
           <div class="card mb-3">
@@ -394,8 +422,8 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
             <div><div class="label">Requests</div><div class="value" id="smTotal">0</div></div>
             <div class="icon" style="background:var(--primary-50);color:var(--primary)"><i class="bi bi-list-check"></i></div></div></div></div>
-          <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
-            <div><div class="label">Shortfall Pcs</div><div class="value" id="smPcs">0</div></div>
+          <div class="col-6 col-md-3"><div class="stat-card" role="button" tabindex="0" onclick="SfDetail.toggle()" onkeydown="if(event.key==='Enter')SfDetail.toggle()" style="cursor:pointer;border:2px solid var(--info)"><div class="d-flex justify-content-between align-items-start">
+            <div><div class="label">Shortfall Pcs</div><div class="value" id="smPcs">0</div><div class="small text-primary">Click for details</div></div>
             <div class="icon" style="background:var(--info-light);color:var(--info)"><i class="bi bi-boxes"></i></div></div></div></div>
           <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
             <div><div class="label">Shortfall Weight (kg)</div><div class="value" id="smWeight">0</div></div>
@@ -403,6 +431,27 @@ table.data-table tbody tr:hover{background:var(--primary-50)}
           <div class="col-6 col-md-3"><div class="stat-card"><div class="d-flex justify-content-between align-items-start">
             <div><div class="label">Rejected</div><div class="value" id="smRejected">0</div></div>
             <div class="icon" style="background:var(--danger-light);color:var(--danger)"><i class="bi bi-x-circle"></i></div></div></div></div>
+        </div>
+
+        <div class="card mb-3" id="sfDetail" style="display:none">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h6 class="mb-0">Shortfall details</h6>
+            <div class="d-flex gap-2 align-items-center">
+              <label class="small"><input type="checkbox" id="sfAll" onchange="SfDetail.render()"> All dates</label>
+              <button class="btn btn-sm btn-outline-secondary" onclick="SfDetail.clear()">Clear filters</button>
+              <button class="btn btn-sm btn-primary-dark" onclick="SfDetail.download()"><i class="bi bi-download"></i> Download Excel</button>
+              <button class="btn-close" aria-label="Close" onclick="SfDetail.toggle()"></button>
+            </div>
+          </div>
+          <div class="row g-2 mb-2" id="sfFilters"></div>
+          <div class="d-flex align-items-center gap-2 mb-2"><b class="small">Summary by</b><select class="form-select form-select-sm w-auto" id="sfGroup" onchange="SfDetail.render()"></select><span class="small text-muted">Click a row to see its detail</span></div>
+          <div class="table-responsive mb-3" style="max-height:300px"><table class="data-table" id="sfSum"></table></div>
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><b class="small">Pivot: rows</b><select class="form-select form-select-sm w-auto" id="pvRow" onchange="SfDetail.render()"></select>
+            <b class="small">columns</b><select class="form-select form-select-sm w-auto" id="pvCol" onchange="SfDetail.render()"></select>
+            <b class="small">value</b><select class="form-select form-select-sm w-auto" id="pvVal" onchange="SfDetail.render()"><option>Pcs</option><option>Weight KG</option><option>Weight MT</option><option>Entries</option></select></div>
+          <div class="table-responsive mb-3" style="max-height:360px"><table class="data-table" id="sfPivot"></table></div>
+          <b class="small" id="sfCount"></b>
+          <div class="table-responsive" style="max-height:420px"><table class="data-table" id="sfList"></table></div>
         </div>
 
         <div class="row g-3 mb-3">
@@ -1010,6 +1059,83 @@ const Dashboard = {
 
 // ---------- Summary: date-range view of the shortfall data ----------
 let chartSumDept, chartSumType;
+// Shortfall drill-down: filter and group by any field, then download
+const SfDetail = {
+  FIELDS: { 'Requested Person':'Requested Person', 'Department':'Department S-F', 'Customer':'Customer', 'Order #':'Web Order #',
+    'Reason':'SF Reason', 'SF Type':'SF Type', 'Fabric':'Fabric', 'Status':'SF Status', 'Date':'Date S-F' },
+  COLS: ['Date S-F','Token#','Customer','Web Order #','PO','Fabric','Color','PC S-F','Size S-F','Weight S-F','Uom','SF Type','SF Reason','Requested Person','Department S-F','SF Status','Remarks'],
+  SUMHEAD: ['Entries','Orders','Pcs','Weight KG','Weight MT'],
+  picked: {}, rows: [], groups: [],
+  el(id){ return document.getElementById(id); },
+  val(r, col){ return String(r[col] || (col === 'SF Status' ? 'Pending' : 'Unassigned')); },
+  toggle(){
+    const box = this.el('sfDetail'), show = box.style.display === 'none';
+    box.style.display = show ? '' : 'none';
+    if (show) { this.render(); box.scrollIntoView({ behavior:'smooth', block:'start' }); }
+  },
+  set(col, v){ this.picked[col] = v; this.render(); },
+  clear(){ this.picked = {}; this.render(); },
+  render(){
+    if (this.el('sfDetail').style.display === 'none') return;
+    const e = Utils.escapeHtml, g = this.el('sfGroup');
+    if (!g.options.length) {
+      g.innerHTML = this.el('pvRow').innerHTML = this.el('pvCol').innerHTML = Object.keys(this.FIELDS).map(k => `<option>${k}</option>`).join('');
+      this.el('pvRow').value = 'Department';
+      this.el('pvCol').value = 'SF Type';
+    }
+    const base = this.el('sfAll').checked ? APP_DATA.requests.filter(r => r['Date S-F']) : Summary.filtered();
+    this.el('sfFilters').innerHTML = Object.entries(this.FIELDS).map(([label, col]) => {
+      const opts = [...new Set(base.map(r => this.val(r, col)).concat(this.picked[col] || []))].sort();
+      return `<div class="col-6 col-md-3 col-xl"><label class="small text-muted">${label}</label><select class="form-select form-select-sm" data-col="${col}" onchange="SfDetail.set(this.dataset.col, this.value)"><option value="">All</option>` +
+        opts.map(o => `<option value="${e(o)}"${o === this.picked[col] ? ' selected' : ''}>${e(o)}</option>`).join('') + '</select></div>';
+    }).join('');
+    this.rows = base.filter(r => Object.entries(this.picked).every(([col, v]) => !v || this.val(r, col) === v));
+
+    const col = this.FIELDS[g.value], map = new Map();
+    this.rows.forEach(r => {
+      const k = this.val(r, col);
+      const o = map.get(k) || map.set(k, { n:0, orders:new Set(), pcs:0, kg:0, mt:0 }).get(k);
+      o.n++; o.orders.add(r['Web Order #']); o.pcs += Utils.num(r['PC S-F']);
+      o[String(r['Uom']).toUpperCase() === 'MT' ? 'mt' : 'kg'] += Utils.num(r['Weight S-F']);
+    });
+    this.groups = [...map].map(([k,o]) => [k, o.n, o.orders.size, o.pcs, +o.kg.toFixed(3), +o.mt.toFixed(3)]).sort((a,b) => b[3] - a[3]);
+    const head = h => '<thead><tr>' + h.map(x => `<th>${e(x)}</th>`).join('') + '</tr></thead>';
+    const body = (list, attr = () => '') => '<tbody>' + (list.map((r,i) => `<tr ${attr(i)}>` + r.map(v => `<td>${e(v ?? '')}</td>`).join('') + '</tr>').join('') || '<tr><td colspan="20" class="text-muted">No shortfall found. Try "All dates".</td></tr>') + '</tbody>';
+    this.el('sfSum').innerHTML = head([g.value, ...this.SUMHEAD]) + body(this.groups, i => `style="cursor:pointer" onclick="SfDetail.set('${col}', SfDetail.groups[${i}][0])"`);
+    this.el('sfList').innerHTML = head(this.COLS) + body(this.rows.map(r => this.COLS.map(c => r[c])));
+    this.pivot();
+    this.el('sfCount').textContent = `Detail: ${this.rows.length} entries, ${this.rows.reduce((s,r) => s + Utils.num(r['PC S-F']), 0)} pcs`;
+  },
+  // cross-tab of the filtered rows, with row, column and grand totals
+  pivotData(){
+    const rf = this.FIELDS[this.el('pvRow').value], cf = this.FIELDS[this.el('pvCol').value], what = this.el('pvVal').value;
+    const value = r => {
+      if (what === 'Entries') return 1;
+      if (what === 'Pcs') return Utils.num(r['PC S-F']);
+      return (String(r['Uom']).toUpperCase() === 'MT') === (what === 'Weight MT') ? Utils.num(r['Weight S-F']) : 0;
+    };
+    const rk = [...new Set(this.rows.map(r => this.val(r, rf)))].sort();
+    const ck = [...new Set(this.rows.map(r => this.val(r, cf)))].sort();
+    const sum = list => +list.reduce((s,r) => s + value(r), 0).toFixed(3);
+    const line = (name, list) => [name, ...ck.map(c => sum(list.filter(r => this.val(r, cf) === c))), sum(list)];
+    return [[`${this.el('pvRow').value} / ${this.el('pvCol').value}`, ...ck, 'Total'],
+      ...rk.map(k => line(k, this.rows.filter(r => this.val(r, rf) === k))), line('Total', this.rows)];
+  },
+  pivot(){
+    const e = Utils.escapeHtml, [head, ...body] = this.pivotData();
+    this.el('sfPivot').innerHTML = '<thead><tr>' + head.map(h => `<th>${e(h)}</th>`).join('') + '</tr></thead><tbody>' +
+      body.map((r,i) => `<tr class="${i === body.length - 1 ? 'fw-bold' : ''}">` + r.map((v,j) => `<td class="${j === r.length - 1 ? 'fw-bold' : ''}">${e(v)}</td>`).join('') + '</tr>').join('') + '</tbody>';
+  },
+  download(){
+    if (!this.rows.length) return Utils.toast('Nothing to download', 'err');
+    const wb = XLSX.utils.book_new(), by = this.el('sfGroup').value;
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[by, ...this.SUMHEAD], ...this.groups]), 'Summary');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(this.pivotData()), 'Pivot');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([this.COLS, ...this.rows.map(r => this.COLS.map(c => r[c] ?? ''))]), 'Detail');
+    XLSX.writeFile(wb, `shortfall-by-${by.replace(/\W+/g, '-')}.xlsx`);
+  }
+};
+
 const Summary = {
   HEAD: ['Token#','Posted Date','Order Type','Customer','Web Order #','PO','Fabric','Color','Gsm','Uom',
     'Mrp Planweight','Order Qty','Order Status','Issue Date','Issue To Transfer Kg','Weight S-F','Date S-F',
@@ -1048,6 +1174,7 @@ const Summary = {
     this.el('smPcs').textContent = rows.reduce((s,r) => s + Utils.num(r['PC S-F']), 0);
     this.el('smWeight').textContent = rows.reduce((s,r) => s + Utils.num(r['Weight S-F']), 0).toFixed(2);
     this.el('smRejected').textContent = rows.filter(r => r['SF Status'] === 'Rejected').length;
+    SfDetail.render();
 
     const byDept = {};
     rows.forEach(r => { const d = r['Department S-F'] || 'Unassigned'; byDept[d] = (byDept[d]||0) + Utils.num(r['Weight S-F']); });
@@ -1785,7 +1912,6 @@ const Entry = {
   no: '', qty: {}, saved: [],
   el(id){ return document.getElementById(id); },
   render(){
-    if (!this.el('eDate').value) this.el('eDate').value = Utils.todayISO();
     Utils.fillDatalist('dlPerson','reqPersons');
     Utils.fillDatalist('dlSFType','sfTypes'); Utils.fillDatalist('dlDept','sfDepts'); Utils.fillDatalist('dlReason','sfReasons');
     this.suggest();
@@ -1838,9 +1964,23 @@ const Entry = {
     this.sizeBoxes();
     this.summary();
     this.el('eToken').value = this.el('eReason').value = '';
-    this.el('eType').focus();
-    this.el('eType').select();
+    const first = this.el(this.el('eDate').value ? 'eType' : 'eDate');
+    first.focus();
+    first.select();
     this.step(2);
+  },
+  // digits only; slashes are added automatically
+  maskDate(i){
+    const p = i.value.replace(/[.\-]/g, '/').split('/');
+    const d = p.map((x, n) => n < 2 && n < p.length - 1 && x.length === 1 ? '0' + x : x).join('').replace(/\D/g, '').slice(0, 8);
+    i.value = [d.slice(0,2), d.slice(2,4), d.slice(4)].filter(Boolean).join('/');
+  },
+  // DD/MM/YYYY -> YYYY-MM-DD for the sheet; '' if not a real date
+  dateISO(){
+    const m = this.el('eDate').value.match(/^(\d\d)\/(\d\d)\/(20\d\d)$/);
+    if (!m) return '';
+    const t = new Date(Date.UTC(+m[3], m[2] - 1, +m[1]));
+    return t.getUTCDate() === +m[1] && t.getUTCMonth() === m[2] - 1 ? `${m[3]}-${m[2]}-${m[1]}` : '';
   },
   // typing a weight selects the fabric; unticking clears its weight
   tick(e){
@@ -1856,6 +1996,8 @@ const Entry = {
     this.summary();
   },
   summary(){
+    const split = this.other(this.el('eOther').value);
+    this.el('eSplit').innerHTML = split ? split.map(([n,q]) => `<span class="badge text-bg-success me-1">${Utils.escapeHtml(n)} = ${q} pcs</span>`).join('') : '<span class="text-danger">Write size, then pcs: LY,25</span>';
     const w = [...this.el('eFabrics').querySelectorAll('.ew')].map(i => Utils.num(i.value)).filter(v => v > 0);
     this.el('eSum').innerHTML = `<b class="fs-5">${Utils.num(this.el('ePcs').value)} pcs</b> · ${this.el('eFabrics').querySelectorAll('.ek:checked').length} fabric · ${w.reduce((a,b) => a + b, 0).toFixed(3)} weight<div class="small opacity-75">Ctrl + Enter = Save</div>`;
   },
@@ -1873,10 +2015,16 @@ const Entry = {
     this.el('eSizes').innerHTML = Object.entries(this.SCALES).map(([name, sizes]) => `<div class="w-100 size-group"><div class="small text-muted mb-1">${name}</div><div class="d-flex flex-wrap gap-2">` +
       sizes.map(s => `<div class="text-center"><div class="fw-semibold">${s}</div><input class="form-control text-center" style="width:64px" inputmode="numeric" data-size="${s}" placeholder="–" value="${Utils.escapeHtml(this.qty[s] ?? '')}"></div>`).join('') + '</div></div>').join('');
   },
+  // "LY,25,MY,20" or "LY=25, MY=20" -> [['LY',25],['MY',20]]; null if a pair is incomplete
   other(text){
-    const re = /([^,;=:]+?)\s*[=:]\s*(\d+)/g;
-    const list = [...text.matchAll(re)].map(m => [m[1].trim(), Number(m[2])]);
-    return text.replace(re, '').replace(/[\s,;]/g, '') ? null : list;
+    const t = text.split(/[,;=:]+/).map(x => x.trim()).filter(Boolean);
+    if (t.length % 2) return null;
+    const list = [];
+    for (let i = 0; i < t.length; i += 2) {
+      if (!/^\d+$/.test(t[i+1])) return null;
+      list.push([t[i].toUpperCase(), Number(t[i+1])]);
+    }
+    return list;
   },
   list(){
     const grid = Object.entries(this.qty).filter(([,v]) => Utils.num(v) > 0).map(([s,v]) => [s, Utils.num(v)]);
@@ -1889,8 +2037,8 @@ const Entry = {
   },
   // entry order for Tab / Enter: order, team, token, reason, sizes, fabrics, save
   fields(){
-    const team = ['eFind','eType','eDept','ePerson','eToken','eReason'].map(id => this.el(id));
-    const rest = [...this.el('eSizes').querySelectorAll('input'), this.el('eOther'), this.el('ePcs'), ...this.el('eFabrics').querySelectorAll('input'), this.el('eSave')];
+    const team = ['eFind','eDate','eType','eDept','ePerson','eToken','eReason','eOther','ePcs'].map(id => this.el(id));
+    const rest = [...this.el('eSizes').querySelectorAll('input'), ...this.el('eFabrics').querySelectorAll('input'), this.el('eSave')];
     return team.concat(rest).filter(i => i.getClientRects().length);
   },
   // Tab / Enter = next box, Shift = back, Ctrl+Enter = save, Esc = next order
@@ -1900,7 +2048,7 @@ const Entry = {
     if (e.key === 'ArrowDown' && e.target.dataset.size) {
       e.preventDefault();
       const group = e.target.closest('.size-group').nextElementSibling;
-      return (group ? group.querySelector('input') : this.el('eOther')).focus();
+      return (group ? group.querySelector('input') : this.el('eFabrics').querySelector('input')).focus();
     }
     if (e.key !== 'Tab' && e.key !== 'Enter') return;
     if (e.ctrlKey || e.altKey || e.metaKey) {
@@ -1929,7 +2077,7 @@ const Entry = {
     const btn = this.el('eSave');
     if (!this.no || btn.disabled) return;
     const pcs = this.el('ePcs').value.trim(), other = this.el('eOther').value.trim();
-    if (/[=:]/.test(other) && !this.other(other)) return Utils.toast('Write Other like 54=3, 56=4', 'err');
+    if (!this.other(other)) return Utils.toast('Write Other like LY,25,MY,20', 'err');
     if (!(Utils.num(pcs) > 0)) return Utils.toast('Enter shortfall qty', 'err');
     const picked = [...this.el('eFabrics').children].filter(d => d.querySelector('.ek').checked).map(d => ({ f: APP_DATA.fabrics.find(x => x['ID'] === d.dataset.id), wt: d.querySelector('.ew').value.trim(), rem: d.querySelector('.er').value.trim() }));
     if (!picked.length) return Utils.toast('Select at least one fabric', 'err');
@@ -1939,14 +2087,16 @@ const Entry = {
     if (token.startsWith('SF-')) return Utils.toast('SF- tokens are used by the system. Enter the slip number', 'err');
     if (APP_DATA.requests.some(r => { const t = String(r['Token#']).toUpperCase(); return t === token || t.startsWith(token + '-'); }))
       return Utils.toast('Token ' + token + ' is already used', 'err');
+    const date = this.dateISO();
+    if (!date) return Utils.toast('Enter date as DD/MM/YYYY', 'err');
     const reason = g('eReason');
     if (!reason) return Utils.toast('Enter shortfall reason', 'err');
-    const sizes = this.list().map(x => x.join('=')).join(', ') || other;
+    const sizes = this.list().map(x => x.join('=')).join(', ');
     // qty and sizes go on the first fabric line only, so totals are not doubled
     const data = picked.map((x, i) => {
       const row = { 'Token#': i ? token + '-' + (i + 1) : token, _new: true, 'SF Reason': reason, 'Order Qty': i ? '' : x.f['Pcs'], 'PC S-F': i ? '' : pcs, 'Size S-F': i ? '' : sizes,
         'Weight S-F': x.wt, 'Remarks': x.rem, 'Order Status':'Pending', 'SF Status':'Pending',
-        'Date S-F': g('eDate'), 'SF Type': g('eType'), 'Department S-F': g('eDept'), 'Requested Person': g('ePerson') };
+        'Date S-F': date, 'SF Type': g('eType'), 'Department S-F': g('eDept'), 'Requested Person': g('ePerson') };
       ['Posted Date','Order Type','Customer','Web Order #','Fabric','Color','Gsm','Uom','Mrp Planweight'].forEach(k => row[k] = x.f[k]);
       return row;
     });
